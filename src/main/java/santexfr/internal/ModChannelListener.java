@@ -1,5 +1,6 @@
 package santexfr.internal;
 
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -7,6 +8,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
+import santexfr.DetectorManager;
+import santexfr.events.PlayerModsDetectEvent;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,8 +35,8 @@ public class ModChannelListener implements Listener{
                 if(!p.isOnline())return;
                 final List<String> list=getMods(p);
                 ClientDetectorExtra.getInstance().debug("Mods de "+p.getName()+" : "+list);
-                org.bukkit.Bukkit.getPluginManager().callEvent(new santexfr.events.PlayerModsDetectEvent(p,list));
-                santexfr.DetectorManager.checkMods(ClientDetectorExtra.getInstance(),p,list);
+                Bukkit.getPluginManager().callEvent(new PlayerModsDetectEvent(p,list));
+                DetectorManager.checkMods(ClientDetectorExtra.getInstance(),p,list);
             },60L);
         }
     }

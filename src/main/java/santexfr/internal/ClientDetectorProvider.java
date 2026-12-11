@@ -3,16 +3,20 @@ package santexfr.internal;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
 import santexfr.api.ClientDetectorAPI;
+import santexfr.api.HistoryEntry;
 
+import java.lang.reflect.Method;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 @SuppressWarnings({"unused","UnusedReturnValue"})
 public class ClientDetectorProvider implements ClientDetectorAPI{
     //Floodgate via réflexion : pas de dépendance à la compilation, et ça marche aussi sans Floodgate
     private static Object floodgateApi;
-    private static java.lang.reflect.Method floodgateCheck;
+    private static Method floodgateCheck;
     private static boolean floodgateResolved;
 
     private static synchronized void resolveFloodgate(){
@@ -23,7 +27,7 @@ public class ClientDetectorProvider implements ClientDetectorAPI{
             final Class<?> c=Class.forName("org.geysermc.floodgate.api.FloodgateApi");
             floodgateApi=c.getMethod("getInstance").invoke(null);
             floodgateCheck=c.getMethod("isFloodgatePlayer",UUID.class);
-            santexfr.ClientDetectorExtra.getInstance().getLogger().info("Floodgate détecté, utilisation de son API pour Bedrock.");
+            ClientDetectorExtra.getInstance().getLogger().info("Floodgate détecté, utilisation de son API pour Bedrock.");
         }catch(Throwable t){
             floodgateApi=null;
             floodgateCheck=null;
@@ -56,7 +60,7 @@ public class ClientDetectorProvider implements ClientDetectorAPI{
 
     public @NotNull String getBaseBrand(@NotNull String rawBrand) {
         final String lower = rawBrand.toLowerCase();
-        for (Map.Entry<String, String> alias : santexfr.ClientDetectorExtra.getInstance().getSettings().brandAliases.entrySet()) {
+        for (Map.Entry<String, String> alias : ClientDetectorExtra.getInstance().getSettings().brandAliases.entrySet()) {
             if (lower.contains(alias.getKey())) return alias.getValue();
         }
         return rawBrand.split(":")[0];
@@ -78,12 +82,12 @@ public class ClientDetectorProvider implements ClientDetectorAPI{
     }
 
     public boolean isHistoryEnabled(){
-        return santexfr.ClientDetectorExtra.getInstance().getHistoryManager()!=null;
+        return ClientDetectorExtra.getInstance().getHistoryManager()!=null;
     }
 
-    public @NotNull java.util.concurrent.CompletableFuture<List<santexfr.api.HistoryEntry>> getHistory(@NotNull String playerName,int limit){
-        final HistoryManager history=santexfr.ClientDetectorExtra.getInstance().getHistoryManager();
-        if(history==null)return java.util.concurrent.CompletableFuture.completedFuture(Collections.emptyList());
-        return java.util.concurrent.CompletableFuture.supplyAsync(()->history.getHistory(playerName,limit));
+    public @NotNull CompletableFuture<List<HistoryEntry>> getHistory(@NotNull String playerName,int limit){
+        final HistoryManager history=ClientDetectorExtra.getInstance().getHistoryManager();
+        if(history==null)return CompletableFuture.completedFuture(Collections.emptyList());
+        return CompletableFuture.supplyAsync(()->history.getHistory(playerName,limit));
     }
 }

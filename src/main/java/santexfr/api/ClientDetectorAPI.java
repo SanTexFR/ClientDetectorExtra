@@ -6,6 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 @SuppressWarnings({"unused","UnusedReturnValue"})
 public interface ClientDetectorAPI{
@@ -28,5 +29,5 @@ public interface ClientDetectorAPI{
     boolean isHistoryEnabled();
 
     /** Historique des clients d'un joueur, du plus récent au plus ancien. Liste vide si l'historique est désactivé. */
-    @NotNull java.util.concurrent.CompletableFuture<@NotNull List<@NotNull HistoryEntry>>getHistory(@NotNull String playerName,int limit);
+    @NotNull CompletableFuture<@NotNull List<@NotNull HistoryEntry>>getHistory(@NotNull String playerName,int limit);
 }

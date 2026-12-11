@@ -1,11 +1,19 @@
 package santexfr;
 
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @SuppressWarnings({"unused", "UnusedReturnValue"})
 public class Updater{
@@ -32,9 +40,9 @@ public class Updater{
             if(!isNewerVersion(latestTag,currentVersion)||latestTag.equals(latestAvailable))return;
             latestAvailable=latestTag;
             for(final String line:inst.getMessageList("update-console"))
-                inst.getLogger().warning(org.bukkit.ChatColor.stripColor(fill(line,currentVersion,latestTag)));
+                inst.getLogger().warning(ChatColor.stripColor(fill(line,currentVersion,latestTag)));
             ClientDetectorExtra.getServerImplementation().global().run(()->{
-                for(final org.bukkit.entity.Player p:org.bukkit.Bukkit.getOnlinePlayers())notify(p);
+                for(final Player p:Bukkit.getOnlinePlayers())notify(p);
             });
         }catch(Exception e){
             inst.getLogger().warning("Update check failed: "+e.getMessage());
@@ -42,10 +50,10 @@ public class Updater{
     }
 
     /** Prévient un admin si une mise à jour est disponible. */
-    public static void notify(@NotNull org.bukkit.entity.Player p){
+    public static void notify(@NotNull Player p){
         final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
         if(latestAvailable==null||!p.hasPermission(inst.getAdminPermission()))return;
-        p.sendMessage(inst.getComponent("update-ingame",java.util.Map.of(
+        p.sendMessage(inst.getComponent("update-ingame",Map.of(
                 "%current%",inst.getPluginMeta().getVersion(),
                 "%latest%",latestAvailable,
                 "%url%",releaseUrl())));
@@ -60,21 +68,21 @@ public class Updater{
     }
 
     public static@NotNull String getLatestTag()throws Exception{
-        final URL url=java.net.URI.create("https://api.github.com/repos/"+USER+"/"+REPO+"/releases/latest").toURL();
+        final URL url=URI.create("https://api.github.com/repos/"+USER+"/"+REPO+"/releases/latest").toURL();
         final HttpURLConnection connection=(HttpURLConnection)url.openConnection();
         connection.setRequestProperty("Accept","application/vnd.github+json");
         connection.setRequestProperty("User-Agent",REPO+"-UpdateChecker");
         connection.setConnectTimeout(5000);
         connection.setReadTimeout(5000);
 
-        final BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),java.nio.charset.StandardCharsets.UTF_8));
+        final BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),StandardCharsets.UTF_8));
         final StringBuilder json=new StringBuilder();
         String line;
         while((line=reader.readLine())!=null){
             json.append(line);
         }reader.close();
 
-        final java.util.regex.Matcher m=java.util.regex.Pattern.compile("\"tag_name\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
+        final Matcher m=Pattern.compile("\"tag_name\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
         if(!m.find())throw new IllegalStateException("tag_name not found");
         return m.group(1);
     }

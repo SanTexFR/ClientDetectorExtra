@@ -2,18 +2,36 @@ package santexfr;
 
 import com.cjcrafter.foliascheduler.FoliaCompatibility;
 import com.cjcrafter.foliascheduler.ServerImplementation;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bstats.bukkit.Metrics;
+import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import santexfr.api.ClientDetectorAPI;
 import santexfr.internal.BrandMessageListener;
 import santexfr.internal.ClientDetectorProvider;
+import santexfr.internal.ClientPlaceholders;
+import santexfr.internal.HistoryManager;
+import santexfr.internal.ModChannelListener;
+import santexfr.utils.DiscordWebhook;
 
+import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @SuppressWarnings({"unused","UnusedReturnValue"})
 public final class ClientDetectorExtra extends JavaPlugin{
@@ -38,9 +56,9 @@ public final class ClientDetectorExtra extends JavaPlugin{
     private boolean webhookAlertChange;
     private boolean webhookEmbed;
     private Settings settings;
-    private org.bukkit.NamespacedKey alertsKey;
+    private NamespacedKey alertsKey;
 
-    private santexfr.internal.HistoryManager historyManager;
+    private HistoryManager historyManager;
 
     private final@NotNull ConcurrentHashMap<@NotNull String,@NotNull String>msgCache=new ConcurrentHashMap<>();
     private final@NotNull ConcurrentHashMap<@NotNull String,@NotNull String>rawMiniCache=new ConcurrentHashMap<>();
@@ -50,7 +68,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
     @Override
     public void onEnable(){
         instance=this;
-        alertsKey=new org.bukkit.NamespacedKey(this,"alerts_off");
+        alertsKey=new NamespacedKey(this,"alerts_off");
         api=new ClientDetectorProvider();
 
         serverImplementation=new FoliaCompatibility(this).getServerImplementation();
@@ -67,19 +85,19 @@ public final class ClientDetectorExtra extends JavaPlugin{
         getServer().getPluginManager().registerEvents(new DetectorManager(),this);
         getServer().getPluginManager().registerEvents(new ClientMenu(),this);
         getServer().getMessenger().registerIncomingPluginChannel(this,"minecraft:brand",new BrandMessageListener());
-        getServer().getPluginManager().registerEvents(new santexfr.internal.ModChannelListener(),this);
+        getServer().getPluginManager().registerEvents(new ModChannelListener(),this);
 
         if(getConfig().getBoolean("history.enabled",true)){
-            historyManager=new santexfr.internal.HistoryManager(this);
+            historyManager=new HistoryManager(this);
             if(!historyManager.init())historyManager=null;
             else{
                 //Écritures groupées : la file d'attente est vidée toutes les 3 secondes
-                final santexfr.internal.HistoryManager hm=historyManager;
+                final HistoryManager hm=historyManager;
                 getServerImplementation().async().runAtFixedRate(hm::flush,60L,60L);
             }
             if(historyManager!=null&&settings.historyRetentionDays>0){
                 final int days=settings.historyRetentionDays;
-                final santexfr.internal.HistoryManager hm=historyManager;
+                final HistoryManager hm=historyManager;
                 getServerImplementation().async().runNow(()->{
                     final int removed=hm.purge(System.currentTimeMillis()-days*86_400_000L);
                     if(removed>0)getLogger().info("Historique : "+removed+" entrée(s) de plus de "+days+" jours supprimée(s).");
@@ -88,7 +106,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
         }
 
         if(getServer().getPluginManager().getPlugin("PlaceholderAPI")!=null){
-            new santexfr.internal.ClientPlaceholders(this).register();
+            new ClientPlaceholders(this).register();
             getLogger().info("PlaceholderAPI détecté, placeholders enregistrés.");
         }
 
@@ -104,7 +122,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
         if(historyManager!=null)historyManager.close();
     }
 
-    public@org.jetbrains.annotations.Nullable santexfr.internal.HistoryManager getHistoryManager(){
+    public@Nullable HistoryManager getHistoryManager(){
         return historyManager;
     }
 
@@ -132,18 +150,18 @@ public final class ClientDetectorExtra extends JavaPlugin{
         //LANG
         final String lang=getConfig().getString("language","fr").toLowerCase();
         for(final String l:new String[]{"fr","en"}){
-            if(!new java.io.File(getDataFolder(),"lang/"+l+".yml").exists())saveResource("lang/"+l+".yml",false);
+            if(!new File(getDataFolder(),"lang/"+l+".yml").exists())saveResource("lang/"+l+".yml",false);
         }
-        java.io.File langFile=new java.io.File(getDataFolder(),"lang/"+lang+".yml");
+        File langFile=new File(getDataFolder(),"lang/"+lang+".yml");
         if(!langFile.exists()){
             getLogger().warning("Langue introuvable : "+lang+", utilisation de fr.");
-            langFile=new java.io.File(getDataFolder(),"lang/fr.yml");
+            langFile=new File(getDataFolder(),"lang/fr.yml");
         }
-        final org.bukkit.configuration.file.YamlConfiguration langCfg=org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(langFile);
-        final java.io.InputStream def=getResource("lang/"+(lang.equals("en")?"en":"fr")+".yml");
-        if(def!=null)langCfg.setDefaults(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new java.io.InputStreamReader(def,java.nio.charset.StandardCharsets.UTF_8)));
+        final YamlConfiguration langCfg=YamlConfiguration.loadConfiguration(langFile);
+        final InputStream def=getResource("lang/"+(lang.equals("en")?"en":"fr")+".yml");
+        if(def!=null)langCfg.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(def,StandardCharsets.UTF_8)));
 
-        final java.util.Map<String,Object>raw=new java.util.LinkedHashMap<>();
+        final Map<String,Object>raw=new LinkedHashMap<>();
         //Clés par défaut (jar) d'abord, pour qu'un vieux fichier de langue reçoive les nouvelles clés
         if(langCfg.getDefaults()!=null){
             final ConfigurationSection defSection=langCfg.getDefaults().getConfigurationSection("messages");
@@ -157,7 +175,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
         final String prefix=String.valueOf(raw.getOrDefault("prefix",""));
         this.cachedPrefix=color(prefix);
 
-        for(final java.util.Map.Entry<String,Object>en:raw.entrySet()){
+        for(final Map.Entry<String,Object>en:raw.entrySet()){
             final String key=en.getKey();
             if(key.equals("prefix"))continue;
             if(key.startsWith("webhook-")){
@@ -165,7 +183,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
                 continue;
             }
             if(en.getValue() instanceof List<?> list){
-                listMsgCache.put(key,list.stream().map(o->color(String.valueOf(o))).collect(java.util.stream.Collectors.toList()));
+                listMsgCache.put(key,list.stream().map(o->color(String.valueOf(o))).collect(Collectors.toList()));
                 continue;
             }
             final String rawMsg=String.valueOf(en.getValue());
@@ -239,18 +257,18 @@ public final class ClientDetectorExtra extends JavaPlugin{
 
     /** Couleur d'embed configurée (webhooks.embed.colors.<type>). */
     public int getEmbedColor(@NotNull String type,int def){
-        return santexfr.utils.DiscordWebhook.color(getConfig().getString("webhooks.embed.colors."+type),def);
+        return DiscordWebhook.color(getConfig().getString("webhooks.embed.colors."+type),def);
     }
 
     /** true si l'admin reçoit les alertes (désactivables avec /cdetect alerts, sauvegardé sur le joueur). */
-    public boolean hasAlerts(@NotNull org.bukkit.entity.Player p){
-        return !p.getPersistentDataContainer().has(alertsKey,org.bukkit.persistence.PersistentDataType.BYTE);
+    public boolean hasAlerts(@NotNull Player p){
+        return !p.getPersistentDataContainer().has(alertsKey,PersistentDataType.BYTE);
     }
 
     /** Active/désactive les alertes d'un admin et renvoie le nouvel état. */
-    public boolean toggleAlerts(@NotNull org.bukkit.entity.Player p){
+    public boolean toggleAlerts(@NotNull Player p){
         if(hasAlerts(p)){
-            p.getPersistentDataContainer().set(alertsKey,org.bukkit.persistence.PersistentDataType.BYTE,(byte)1);
+            p.getPersistentDataContainer().set(alertsKey,PersistentDataType.BYTE,(byte)1);
             return false;
         }
         p.getPersistentDataContainer().remove(alertsKey);
@@ -264,16 +282,16 @@ public final class ClientDetectorExtra extends JavaPlugin{
     /** Envoie un message (préfixé) à tous les admins et éventuellement à la console. */
     public void broadcastAdmins(@NotNull String message){
         getServerImplementation().global().run(()->{
-            if(notifyAdmin)for(final org.bukkit.entity.Player p:getServer().getOnlinePlayers())
+            if(notifyAdmin)for(final Player p:getServer().getOnlinePlayers())
                 if(p.hasPermission(adminPermission)&&hasAlerts(p))p.sendMessage(message);
             if(notifyConsole)getServer().getConsoleSender().sendMessage(message);
         });
     }
 
     /** Message préfixé en Component (garde les click/hover MiniMessage). */
-    public@NotNull net.kyori.adventure.text.Component getComponent(@NotNull String key,@NotNull java.util.Map<String,String>placeholders){
+    public@NotNull Component getComponent(@NotNull String key,@NotNull Map<String,String>placeholders){
         String raw=rawMiniCache.getOrDefault(key,"<red>Missing msg: "+key);
-        for(final java.util.Map.Entry<String,String>e:placeholders.entrySet())
+        for(final Map.Entry<String,String>e:placeholders.entrySet())
             raw=raw.replace(e.getKey(),MiniMessage.miniMessage().escapeTags(e.getValue()));
         return MiniMessage.miniMessage().deserialize(raw);
     }
@@ -286,7 +304,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
     }
 
     public@NotNull List<String>getMessageList(@NotNull String key){
-        return listMsgCache.getOrDefault(key,java.util.Collections.singletonList("§cMissing list: "+key));
+        return listMsgCache.getOrDefault(key,Collections.singletonList("§cMissing list: "+key));
     }
 
     public@NotNull String getPrefix(){

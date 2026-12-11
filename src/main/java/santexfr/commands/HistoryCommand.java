@@ -3,6 +3,7 @@ package santexfr.commands;
 import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
+import santexfr.api.HistoryEntry;
 import santexfr.internal.HistoryManager;
 
 import java.text.SimpleDateFormat;
@@ -27,14 +28,14 @@ public final class HistoryCommand implements SubCommand{
         final String name=args[1];
         final int limit=instance.getSettings().historyMaxShown;
         ClientDetectorExtra.getServerImplementation().async().runNow(()->{
-            final List<santexfr.api.HistoryEntry> entries=history.getHistory(name,limit);
+            final List<HistoryEntry> entries=history.getHistory(name,limit);
             final SimpleDateFormat fmt=new SimpleDateFormat("dd/MM/yyyy HH:mm");
             final List<String> lines=new ArrayList<>();
             if(entries.isEmpty()){
                 lines.add(instance.getMessage("history-empty"));
             }else{
                 lines.add(instance.getMessage("history-header").replace("%player%",name));
-                for(final santexfr.api.HistoryEntry e:entries)
+                for(final HistoryEntry e:entries)
                     lines.add(instance.getRawMessage("history-line")
                             .replace("%date%",fmt.format(new Date(e.time())))
                             .replace("%brand%",e.brand())

@@ -5,6 +5,11 @@ import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
 import santexfr.internal.HistoryManager;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
@@ -33,11 +38,11 @@ public final class ExportCommand implements SubCommand{
         //Stats en ligne : calculées maintenant, sur le thread de la commande
         final Map<String,Integer> online=ClientDetectorExtra.getApi().getGlobalStats();
         ClientDetectorExtra.getServerImplementation().async().runNow(()->{
-            final java.io.File dir=new java.io.File(instance.getDataFolder(),"exports");
+            final File dir=new File(instance.getDataFolder(),"exports");
             dir.mkdirs();
             final String stamp=new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
-            final java.io.File file=new java.io.File(dir,what+"-"+stamp+".csv");
-            try(java.io.Writer w=new java.io.OutputStreamWriter(new java.io.FileOutputStream(file),java.nio.charset.StandardCharsets.UTF_8)){
+            final File file=new File(dir,what+"-"+stamp+".csv");
+            try(Writer w=new OutputStreamWriter(new FileOutputStream(file),StandardCharsets.UTF_8)){
                 final int rows;
                 if(what.equals("history")){
                     rows=history.exportCsv(duration>0?System.currentTimeMillis()-duration:0L,w);

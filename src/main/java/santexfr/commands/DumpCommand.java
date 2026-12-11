@@ -3,6 +3,7 @@ package santexfr.commands;
 import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
+import santexfr.utils.HastebinUtils;
 
 import java.util.*;
 
@@ -17,7 +18,7 @@ public final class DumpCommand implements SubCommand{
     public boolean execute(@NotNull CommandSender s,@NotNull String label,@NotNull String[] args){
         final ClientDetectorExtra instance=ClientDetectorExtra.getInstance();
         s.sendMessage(instance.getMessage("dump-generating"));
-        santexfr.utils.HastebinUtils.uploadDump(s);
+        HastebinUtils.uploadDump(s);
         return true;
     }
 }

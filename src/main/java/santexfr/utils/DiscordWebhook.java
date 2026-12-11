@@ -6,7 +6,9 @@ import santexfr.ClientDetectorExtra;
 
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 
 public class DiscordWebhook{
@@ -32,7 +34,7 @@ public class DiscordWebhook{
             first=false;
             json.append("{\"name\":\"").append(escape(f.getKey())).append("\",\"value\":\"").append(escape(f.getValue())).append("\",\"inline\":true}");
         }
-        json.append("],\"footer\":{\"text\":\"ClientDetectorExtra\"},\"timestamp\":\"").append(java.time.Instant.now()).append("\"}]}");
+        json.append("],\"footer\":{\"text\":\"ClientDetectorExtra\"},\"timestamp\":\"").append(Instant.now()).append("\"}]}");
         post(urlString,json.toString());
     }
 
@@ -68,7 +70,7 @@ public class DiscordWebhook{
         ClientDetectorExtra.getInstance().debug("Webhook Discord : "+json);
         ClientDetectorExtra.getServerImplementation().async().runNow(()->{
             try{
-                final HttpURLConnection connection=(HttpURLConnection)java.net.URI.create(urlString).toURL().openConnection();
+                final HttpURLConnection connection=(HttpURLConnection)URI.create(urlString).toURL().openConnection();
                 connection.setRequestMethod("POST");
                 connection.setRequestProperty("Content-Type","application/json");
                 connection.setRequestProperty("User-Agent","ClientDetectorExtra");

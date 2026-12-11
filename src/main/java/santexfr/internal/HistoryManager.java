@@ -1,5 +1,7 @@
 package santexfr.internal;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -7,18 +9,25 @@ import santexfr.ClientDetectorExtra;
 import santexfr.api.HistoryEntry;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.Writer;
 import java.sql.*;
+import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.Date;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.locks.ReentrantLock;
 
 /** Historique des clients en SQLite ou MySQL. Toutes les méthodes sont bloquantes : à appeler en async. */
 public class HistoryManager{
     private final ClientDetectorExtra plugin;
     private static final int BATCH_SIZE=50;
     private Connection connection;
-    private com.zaxxer.hikari.HikariDataSource pool;
-    private final java.util.concurrent.locks.ReentrantLock sqliteLock=new java.util.concurrent.locks.ReentrantLock();
-    private final java.util.concurrent.ConcurrentLinkedQueue<Object[]> pending=new java.util.concurrent.ConcurrentLinkedQueue<>();
-    private final Map<UUID,String> lastBrand=new java.util.concurrent.ConcurrentHashMap<>();
+    private HikariDataSource pool;
+    private final ReentrantLock sqliteLock=new ReentrantLock();
+    private final ConcurrentLinkedQueue<Object[]> pending=new ConcurrentLinkedQueue<>();
+    private final Map<UUID,String> lastBrand=new ConcurrentHashMap<>();
     private boolean mysql;
     private String url,user,password;
 
@@ -36,7 +45,7 @@ public class HistoryManager{
                         +"?useSSL="+c.getBoolean("ssl",false)+"&autoReconnect=true&characterEncoding=utf8";
                 user=c.getString("username","root");
                 password=c.getString("password","");
-                final com.zaxxer.hikari.HikariConfig hc=new com.zaxxer.hikari.HikariConfig();
+                final HikariConfig hc=new HikariConfig();
                 hc.setJdbcUrl(url);
                 hc.setUsername(user);
                 hc.setPassword(password);
@@ -44,7 +53,7 @@ public class HistoryManager{
                 hc.setMaximumPoolSize(Math.max(1,c.getInt("pool-size",5)));
                 hc.setMinimumIdle(1);
                 hc.setConnectionTimeout(5000);
-                pool=new com.zaxxer.hikari.HikariDataSource(hc);
+                pool=new HikariDataSource(hc);
             }else{
                 Class.forName("org.sqlite.JDBC");
                 plugin.getDataFolder().mkdirs();
@@ -284,21 +293,21 @@ public class HistoryManager{
     }
 
     /** Écrit l'historique depuis "since" au format CSV. Renvoie le nombre de lignes écrites. */
-    public int exportCsv(long since,@NotNull java.io.Writer out)throws java.io.IOException{
+    public int exportCsv(long since,@NotNull Writer out)throws IOException{
         flush();
         int count=0;
         out.write("uuid,name,brand,bedrock,date\n");
-        final java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        final SimpleDateFormat fmt=new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT uuid,name,brand,bedrock,time FROM "+table()+" WHERE time>=? ORDER BY time DESC")){
             ps.setLong(1,since);
             try(ResultSet rs=ps.executeQuery()){
                 while(rs.next()){
-                    out.write(rs.getString(1)+","+rs.getString(2)+","+csv(rs.getString(3))+","+(rs.getInt(4)==1)+","+fmt.format(new java.util.Date(rs.getLong(5)))+"\n");
+                    out.write(rs.getString(1)+","+rs.getString(2)+","+csv(rs.getString(3))+","+(rs.getInt(4)==1)+","+fmt.format(new Date(rs.getLong(5)))+"\n");
                     count++;
                 }
             }
         }catch(SQLException e){
-            throw new java.io.IOException(e.getMessage(),e);
+            throw new IOException(e.getMessage(),e);
         }
         return count;
     }

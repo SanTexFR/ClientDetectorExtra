@@ -1,9 +1,14 @@
 package santexfr.utils;
 
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
 import santexfr.Settings;
+
+import java.time.Instant;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Construit la commande de ban selon le plugin de sanctions installé (LiteBans, AdvancedBan) ou la config.
@@ -24,13 +29,13 @@ public final class BanHandler{
      * Bannit le joueur. Avec un plugin de sanctions : commande console. En vanilla : API Paper,
      * qui gère aussi les bans temporaires (le /ban vanilla ne sait pas le faire).
      */
-    public static void ban(@NotNull org.bukkit.entity.Player p,@NotNull String actionValue){
+    public static void ban(@NotNull Player p,@NotNull String actionValue){
         final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
         final Settings st=inst.getSettings();
         if(resolvePlugin(st).equals("vanilla")){
             final String[] dr=splitDuration(st,actionValue);
             final long ms=dr[0].isEmpty()?0:parseMillis(dr[0]);
-            final java.time.Instant expires=ms>0?java.time.Instant.now().plusMillis(ms):null;
+            final Instant expires=ms>0?Instant.now().plusMillis(ms):null;
             inst.debug("Ban vanilla de "+p.getName()+" ("+(expires==null?"permanent":dr[0])+") : "+dr[1]);
             ClientDetectorExtra.getServerImplementation().entity(p).run(()->p.ban(dr[1].isEmpty()?null:dr[1],expires,"ClientDetectorExtra",true));
             return;
@@ -55,7 +60,7 @@ public final class BanHandler{
 
     /** "30s", "10m", "12h", "7d", "2w", "1y" -> millisecondes (0 si invalide). */
     static long parseMillis(@NotNull String d){
-        final java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)(\\d+)([smhdwy])").matcher(d);
+        final Matcher m=Pattern.compile("(?i)(\\d+)([smhdwy])").matcher(d);
         if(!m.matches())return 0;
         final long n=Long.parseLong(m.group(1));
         return switch(m.group(2).toLowerCase()){

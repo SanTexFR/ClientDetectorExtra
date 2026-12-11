@@ -5,6 +5,8 @@ import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Fonctions partagées par les sous-commandes. */
 public final class CommandUtils{
@@ -41,7 +43,7 @@ public final class CommandUtils{
 
     /** "30m", "24h", "7d", "2w" -> millisecondes, ou -1 si invalide. */
     public static long parseDuration(@NotNull String input){
-        final java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+)([mhdw])").matcher(input.toLowerCase());
+        final Matcher m=Pattern.compile("(\\d+)([mhdw])").matcher(input.toLowerCase());
         if(!m.matches())return -1;
         final long n=Long.parseLong(m.group(1));
         return switch(m.group(2)){

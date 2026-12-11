@@ -1,5 +1,8 @@
 package santexfr;
 
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -10,10 +13,14 @@ import org.jetbrains.annotations.NotNull;
 import santexfr.api.ClientDetectorAPI;
 import santexfr.events.PlayerClientChangeEvent;
 import santexfr.events.PlayerClientDetectEvent;
+import santexfr.internal.HistoryManager;
+import santexfr.utils.BanHandler;
 import santexfr.utils.DiscordWebhook;
 
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 
 @SuppressWarnings({"unused","UnusedReturnValue"})
 public class DetectorManager implements Listener{
@@ -72,7 +79,7 @@ public class DetectorManager implements Listener{
 
                 handleJoinWebhook(instance, pName, brand, bedrock);
 
-                final santexfr.internal.HistoryManager history = instance.getHistoryManager();
+                final HistoryManager history = instance.getHistoryManager();
                 if (history != null) {
                     final String previous = history.record(p.getUniqueId(), pName, brand, bedrock);
                     if (previous != null && !previous.equals(brand)) {
@@ -155,7 +162,7 @@ public class DetectorManager implements Listener{
             return;
         }
 
-        final santexfr.internal.HistoryManager history = instance.getHistoryManager();
+        final HistoryManager history = instance.getHistoryManager();
         if (!st.graduatedEnabled || history == null) {
             executeActions(instance, p, detail, alertKey, st.actions, 0);
             return;
@@ -175,7 +182,7 @@ public class DetectorManager implements Listener{
     private static int recordKick(UUID uuid, int windowMinutes) {
         final long now = System.currentTimeMillis();
         final long since = now - windowMinutes * 60_000L;
-        final Deque<Long> kicks = recentKicks.computeIfAbsent(uuid, k -> new java.util.concurrent.ConcurrentLinkedDeque<>());
+        final Deque<Long> kicks = recentKicks.computeIfAbsent(uuid, k -> new ConcurrentLinkedDeque<>());
         kicks.addLast(now);
         while (!kicks.isEmpty() && kicks.peekFirst() < since) kicks.pollFirst();
         return kicks.size();
@@ -215,13 +222,13 @@ public class DetectorManager implements Listener{
 
             switch (type) {
                 case "KICK" -> runLater(p, delayTicks, () -> p.kick(value.isEmpty()
-                        ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(instance.getRawMessage("blacklist-default-kick"))
-                        : net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(value)));
-                case "BAN" -> runLater(p, delayTicks, () -> santexfr.utils.BanHandler.ban(p, value));
+                        ? LegacyComponentSerializer.legacySection().deserialize(instance.getRawMessage("blacklist-default-kick"))
+                        : MiniMessage.miniMessage().deserialize(value)));
+                case "BAN" -> runLater(p, delayTicks, () -> BanHandler.ban(p, value));
                 case "COMMAND" -> ClientDetectorExtra.getServerImplementation().global().run(() ->
                         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), value));
                 case "MESSAGE" -> ClientDetectorExtra.getServerImplementation().entity(p).run(() ->
-                        p.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(value)));
+                        p.sendMessage(MiniMessage.miniMessage().deserialize(value)));
                 case "NOTIFY" -> {
                     String alert = instance.getRawMessage(alertKey).replace("%player%", p.getName()).replace("%brand%", detail);
                     if (strike > 0) alert += instance.getRawMessage("alert-strike").replace("%strike%", String.valueOf(strike));
@@ -251,11 +258,11 @@ public class DetectorManager implements Listener{
     }
 
     private static void showGraceTitle(ClientDetectorExtra instance, Player p, int seconds) {
-        final var legacy = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection();
-        final net.kyori.adventure.title.Title title = net.kyori.adventure.title.Title.title(
+        final var legacy = LegacyComponentSerializer.legacySection();
+        final Title title = Title.title(
                 legacy.deserialize(instance.getRawMessage("grace-title")),
                 legacy.deserialize(instance.getRawMessage("grace-subtitle").replace("%seconds%", String.valueOf(seconds))),
-                net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(250), java.time.Duration.ofSeconds(seconds), java.time.Duration.ofMillis(250)));
+                Title.Times.times(Duration.ofMillis(250), Duration.ofSeconds(seconds), Duration.ofMillis(250)));
         ClientDetectorExtra.getServerImplementation().entity(p).run(() -> p.showTitle(title));
     }
 

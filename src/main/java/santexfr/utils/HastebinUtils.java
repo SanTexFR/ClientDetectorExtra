@@ -1,6 +1,7 @@
 package santexfr.utils;
 
 import org.bukkit.Bukkit;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jspecify.annotations.NonNull;
 import santexfr.ClientDetectorExtra;
@@ -15,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 public class HastebinUtils {
-    public static void uploadDump(org.bukkit.command.CommandSender sender) {
+    public static void uploadDump(CommandSender sender) {
         ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
             try {
                 ClientDetectorAPI api = ClientDetectorExtra.getApi();
