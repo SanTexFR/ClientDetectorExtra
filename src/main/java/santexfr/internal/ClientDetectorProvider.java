@@ -68,7 +68,7 @@ public class ClientDetectorProvider implements ClientDetectorAPI{
 
     public @NotNull Map<String, Integer> getGlobalStats() {
         Map<String, Integer> stats = new HashMap<>();
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (final Player p : Bukkit.getOnlinePlayers()) {
             String raw = DetectorManager.getBrandOf(p);
             if (raw == null) raw = getClientBrand(p);
             String base = getBaseBrand(raw);
