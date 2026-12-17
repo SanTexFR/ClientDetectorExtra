@@ -40,8 +40,6 @@ public class ModChannelListener implements Listener{
                 final List<String> list=getMods(p);
                 ClientDetectorExtra.getInstance().debug("Mods de "+p.getName()+" : "+list);
                 Bukkit.getPluginManager().callEvent(new PlayerModsDetectEvent(p,list));
-                DetectorManager.checkMods(ClientDetectorExtra.getInstance(),p,list);
-                checkSpoof(p);
                 checkUnknownNamespaces(p);
             },60L);
         }
@@ -53,35 +51,12 @@ public class ModChannelListener implements Listener{
         scheduled.remove(e.getPlayer().getUniqueId());
     }
 
-    /**
-     * Brand "vanilla" alors que le client enregistre des canaux de mods : un client vanilla n'en enregistre aucun,
-     * c'est donc un faux brand (technique utilisée par beaucoup de clients de triche).
-     */
-    private static void checkSpoof(@NotNull Player p){
-        final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
-        if(!inst.getSettings().spoofCheck)return;
-        final String brand=DetectorManager.getBrandOf(p);
-        if(brand==null)return;
-        final Set<String> namespaces=mods.getOrDefault(p.getUniqueId(),Collections.emptySet());
-
-        //Brand qui prétend être un client précis sans enregistrer ses canaux (ex : faux Lunar)
-        if(inst.getSettings().requireChannels){
-            final String lower=brand.toLowerCase();
-            for(final Map.Entry<String,List<String>> rule:inst.getSettings().requiredChannels.entrySet()){
-                if(lower.contains(rule.getKey())&&rule.getValue().stream().noneMatch(namespaces::contains)){
-                    DetectorManager.onSpoof(inst,p,brand+" ("+rule.getKey()+" sans canaux "+rule.getValue()+")");
-                    return;
-                }
-            }
-        }
-
-        if(!brand.trim().equalsIgnoreCase("vanilla")&&!brand.trim().equalsIgnoreCase("minecraft"))return;
-        final List<String> foreign=new ArrayList<>();
-        for(final String ns:namespaces)
-            if(!ns.equals("minecraft"))foreign.add(ns);
-        if(foreign.isEmpty())return;
-        Collections.sort(foreign);
-        DetectorManager.onSpoof(inst,p,"vanilla + "+String.join(", ",foreign));
+    /** Canaux enregistrés (espaces de noms, hors "minecraft"), pour les règles "channels-*". */
+    public static @NotNull Set<String> getNamespaces(@NotNull Player p){
+        final Set<String> out=new HashSet<>();
+        for(final String ns:mods.getOrDefault(p.getUniqueId(),Collections.emptySet()))
+            if(!ns.equals("minecraft"))out.add(ns);
+        return out;
     }
 
     //Espaces de noms déjà vus sur le serveur (fichier known-namespaces.txt)

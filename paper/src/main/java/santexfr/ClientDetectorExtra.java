@@ -26,6 +26,7 @@ import santexfr.common.HistoryManager;
 import santexfr.internal.ModChannelListener;
 import santexfr.internal.SignProbe;
 import santexfr.utils.ConfigUpdater;
+import santexfr.utils.RuleMigrator;
 import santexfr.common.DiscordWebhook;
 
 import java.io.File;
@@ -174,6 +175,7 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
 
     //METHODS(CONFIG)
     public void loadConfiguration(){
+        RuleMigrator.migrate(this);
         ConfigUpdater.update(this);
         reloadConfig();
         this.settings=new Settings(new BukkitConfigSource(getConfig()));

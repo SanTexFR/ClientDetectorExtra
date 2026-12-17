@@ -1,8 +1,11 @@
 package santexfr;
 
 import santexfr.common.VerdictStore;
-import santexfr.common.Detection;
 import santexfr.common.Settings;
+import santexfr.common.rules.Rule;
+import santexfr.common.rules.RuleContext;
+import santexfr.common.rules.RuleEngine;
+import santexfr.internal.ModChannelListener;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
@@ -23,7 +26,6 @@ import santexfr.utils.WebhookNotifier;
 
 import java.time.Duration;
 import java.util.*;
-import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 
@@ -73,14 +75,11 @@ public class DetectorManager implements Listener{
             ClientDetectorExtra.getServerImplementation().global().execute(() ->
                     Bukkit.getPluginManager().callEvent(new PlayerClientDetectEvent(p, brand, bedrock)));
 
-            checkBrand(instance, p, brand);
-            checkBrandShape(instance, p, brand, bedrock);
-            for (Map.Entry<Pattern, String> spoof : instance.getSettings().spoofBrands.entrySet()) {
-                if (spoof.getKey().matcher(brand.trim()).matches()) {
-                    onSpoof(instance, p, brand + " (" + spoof.getValue() + ")");
-                    break;
-                }
-            }
+            evaluateRules(instance, p, RuleEngine.Phase.JOIN);
+            // Canaux connus quelques secondes après la connexion (même si le client n'en enregistre aucun)
+            ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(() -> {
+                if (p.isOnline()) evaluateRules(instance, p, RuleEngine.Phase.MODS);
+            }, 80L);
 
             ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
                 final String message = instance.getRawMessage("player-info")
@@ -126,87 +125,72 @@ public class DetectorManager implements Listener{
     }
 
     private static boolean matchesAny(@NotNull String value, @NotNull List<String> keywords) {
-        return Detection.matchesAny(value, keywords);
-    }
-
-    /** Blacklist/whitelist des clients. */
-    private void checkBrand(ClientDetectorExtra instance, Player p, String brand) {
-        final Settings st = instance.getSettings();
-        if (!st.blacklistEnabled) return;
-        if (p.hasPermission("clientdetector.bypass.blacklist")) return;
-
-        if (isBrandRestricted(st, brand)) punish(instance, p, brand, st.whitelistMode ? "alert-whitelist" : "alert-blacklist");
-    }
-
-    /** Blacklist des mods, appelée par ModChannelListener une fois les mods détectés. */
-    public static void checkMods(ClientDetectorExtra instance, Player p, List<String> mods) {
-        final Settings st = instance.getSettings();
-
-        // Mods "masqueurs" : leur seul but est de cacher les autres mods (OpSec, ExploitPreventer...)
-        final List<String> hiders = Detection.hiderMods(st, mods);
-        if (!hiders.isEmpty()) {
-            Verdicts.flag(p, VerdictStore.Level.SUSPECT, "hider: " + String.join(", ", hiders));
-            instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-hider")
-                    .replace("%player%", p.getName()).replace("%mods%", String.join(", ", hiders)));
+        final String lower = value.toLowerCase();
+        for (String keyword : keywords) {
+            if (!keyword.isEmpty() && lower.contains(keyword.toLowerCase())) return true;
         }
-
-        if (!st.blacklistEnabled) return;
-        if (p.hasPermission("clientdetector.bypass.blacklist")) return;
-
-        final List<String> found = forbiddenMods(st, mods);
-        if (!found.isEmpty()) punish(instance, p, String.join(", ", found), "alert-blacklist-mod");
+        return false;
     }
 
-    /** Faux joueur Bedrock et brand vide ou bizarre (règles reprises d'AntiSpoof). */
-    private static void checkBrandShape(ClientDetectorExtra instance, Player p, String brand, boolean bedrock) {
+    //RÈGLES
+
+    /** Résultat de la sonde par panneau de chaque joueur, pour les règles "probe:". */
+    private static final Map<UUID, Rule.Probe> probeResults = new ConcurrentHashMap<>();
+
+    /** Appelé par la sonde par panneau quand elle a un résultat : enregistre-le et réévalue les règles. */
+    public static void onProbeResult(ClientDetectorExtra instance, Player p, Rule.Probe result) {
+        probeResults.put(p.getUniqueId(), result);
+        evaluateRules(instance, p, RuleEngine.Phase.PROBE);
+    }
+
+    /** Ce qu'on sait du joueur pour les règles. */
+    public static @NotNull RuleContext context(Player p) {
+        final String brand = getBrandOf(p);
+        return new RuleContext(brand != null ? brand : ClientDetectorExtra.getApi().getClientBrand(p),
+                ClientDetectorExtra.getApi().isBedrock(p), ModChannelListener.getNamespaces(p),
+                ModChannelListener.getMods(p), probeResults.get(p.getUniqueId()));
+    }
+
+    /** Évalue les règles disponibles à cette étape et applique leurs conséquences. */
+    public static void evaluateRules(ClientDetectorExtra instance, Player p, RuleEngine.Phase phase) {
+        if (p.hasPermission("clientdetector.bypass.blacklist")) return;
         final Settings st = instance.getSettings();
-        final String lower = brand.trim().toLowerCase();
-        if (st.geyserCheck && lower.contains("geyser") && !bedrock) {
-            onSpoof(instance, p, brand + " (Geyser non confirmé par Floodgate)");
-            return;
-        }
-        if (st.blankBrandCheck) {
-            if (lower.isEmpty()) {
-                onSpoof(instance, p, "(brand vide)");
-            } else if (lower.contains("vanilla") && !lower.equals("vanilla")) {
-                onSpoof(instance, p, brand + " (variante de vanilla)");
+        for (RuleEngine.Match match : RuleEngine.evaluate(p.getUniqueId(), st.rules, context(p), phase)) {
+            final Rule rule = match.rule();
+            instance.debug("Règle \"" + rule.name + "\" déclenchée pour " + p.getName() + " : " + match.detail());
+            if (rule.verdict != VerdictStore.Level.CLEAN) Verdicts.flag(p, rule.verdict, rule.reason + " (" + match.detail() + ")");
+
+            final String template = instance.getRawMessage("alert-rule")
+                    .replace("%rule%", rule.name).replace("%reason%", rule.reason);
+            if (rule.punish && st.blacklistEnabled) {
+                punish(instance, p, match.detail(), template);
+            } else if (rule.alert) {
+                instance.broadcastAdmins(instance.getPrefix() + template
+                        .replace("%player%", p.getName()).replace("%brand%", match.detail()));
             }
         }
     }
 
-    /** Faux brand détecté (ex : "vanilla" avec des canaux de mods) : alerte, et sanction si activée. */
-    public static void onSpoof(ClientDetectorExtra instance, Player p, String detail) {
-        if (p.hasPermission("clientdetector.bypass.blacklist")) return;
-        Verdicts.flag(p, VerdictStore.Level.SUSPECT, detail);
-        if (instance.getSettings().blacklistEnabled && instance.getSettings().punishSpoof) {
-            punish(instance, p, detail, "alert-spoof");
-        } else {
-            instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-spoof")
-                    .replace("%player%", p.getName()).replace("%brand%", detail));
-        }
-    }
-
     /** Gère le mode observation et les sanctions graduées, puis exécute les actions. */
-    private static void punish(ClientDetectorExtra instance, Player p, String detail, String alertKey) {
+    private static void punish(ClientDetectorExtra instance, Player p, String detail, String alertTemplate) {
         final Settings st = instance.getSettings();
-        Verdicts.flag(p, VerdictStore.Level.CHEAT, detail);
 
         if (st.observeOnly) {
             instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-observe")
-                    + instance.getRawMessage(alertKey).replace("%player%", p.getName()).replace("%brand%", detail));
+                    + alertTemplate.replace("%player%", p.getName()).replace("%brand%", detail));
             return;
         }
 
         final HistoryManager history = instance.getHistoryManager();
         if (!st.graduatedEnabled || history == null) {
-            executeActions(instance, p, detail, alertKey, st.actions, 0);
+            executeActions(instance, p, detail, alertTemplate, st.actions, 0);
             return;
         }
 
         ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
             final long since = System.currentTimeMillis() - st.graduatedWindowDays * 86_400_000L;
             final int strike = history.addViolation(p.getUniqueId(), detail, since);
-            executeActions(instance, p, detail, alertKey, st.actionsForStrike(strike), strike);
+            executeActions(instance, p, detail, alertTemplate, st.actionsForStrike(strike), strike);
         });
     }
 
@@ -223,7 +207,7 @@ public class DetectorManager implements Listener{
         return kicks.size();
     }
 
-    private static void executeActions(ClientDetectorExtra instance, Player p, String detail, String alertKey, List<String> actions, int strike) {
+    private static void executeActions(ClientDetectorExtra instance, Player p, String detail, String alertTemplate, List<String> actions, int strike) {
         final Settings st = instance.getSettings();
 
         // Reconnexions en boucle : après X kicks en Y minutes, on applique les actions "repeat-offender"
@@ -265,7 +249,7 @@ public class DetectorManager implements Listener{
                 case "MESSAGE" -> ClientDetectorExtra.getServerImplementation().entity(p).run(() ->
                         p.sendMessage(MiniMessage.miniMessage().deserialize(value)));
                 case "NOTIFY" -> {
-                    String alert = instance.getRawMessage(alertKey).replace("%player%", p.getName()).replace("%brand%", detail);
+                    String alert = alertTemplate.replace("%player%", p.getName()).replace("%brand%", detail);
                     if (strike > 0) alert += instance.getRawMessage("alert-strike").replace("%strike%", String.valueOf(strike));
                     instance.broadcastAdmins(instance.getPrefix() + alert);
                     if (instance.getSettings().webhookAlertBlacklist)
@@ -304,21 +288,13 @@ public class DetectorManager implements Listener{
         }, 60L);
     }
 
-    /** Vrai si la blacklist/whitelist des clients sanctionne ce brand (sans tenir compte du bypass). */
-    public static boolean isBrandRestricted(@NotNull Settings st, @NotNull String brand) {
-        return Detection.isBrandRestricted(st, brand);
-    }
-
-    /** Mods de la liste qui sont interdits. */
-    public static @NotNull List<String> forbiddenMods(@NotNull Settings st, @NotNull List<String> mods) {
-        return Detection.forbiddenMods(st, mods);
-    }
-
     @EventHandler
     public void onQuit(PlayerQuitEvent e){
         final Player p = e.getPlayer();
         final UUID uuid = p.getUniqueId();
         VerdictStore.clear(uuid);
+        RuleEngine.clear(uuid);
+        probeResults.remove(uuid);
         String brand = playerToBrand.remove(uuid);
 
         if (brand == null) return;

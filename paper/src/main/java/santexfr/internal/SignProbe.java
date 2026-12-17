@@ -25,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
 import santexfr.common.Settings;
+import santexfr.common.rules.Rule;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -236,7 +237,7 @@ public final class SignProbe implements Listener{
             ModChannelListener.addDetected(p,mods);
             inst.broadcastAdmins(inst.getPrefix()+inst.getRawMessage("alert-sign-probe")
                     .replace("%player%",p.getName()).replace("%mods%",String.join(", ",mods)));
-            DetectorManager.checkMods(inst,p,mods);
+            DetectorManager.onProbeResult(inst,p,Rule.Probe.DETECTED);
             if(requester!=null)requester.sendMessage(inst.getMessage("probe-result-detected")
                     .replace("%player%",p.getName()).replace("%mods%",String.join(", ",mods)));
             return;
@@ -249,11 +250,13 @@ public final class SignProbe implements Listener{
                 return;
             }
             Verdicts.flag(p,VerdictStore.Level.PROTECTED,"sign probe blocked");
+            DetectorManager.onProbeResult(inst,p,Rule.Probe.PROTECTED);
             inst.broadcastAdmins(inst.getPrefix()+inst.getRawMessage("alert-probe-protected").replace("%player%",p.getName()));
             if(requester!=null)requester.sendMessage(inst.getMessage("probe-result-protected").replace("%player%",p.getName()));
             return;
         }
 
+        DetectorManager.onProbeResult(inst,p,Rule.Probe.CLEAN);
         if(requester!=null)requester.sendMessage(inst.getMessage("probe-result-clean").replace("%player%",p.getName()));
     }
 
