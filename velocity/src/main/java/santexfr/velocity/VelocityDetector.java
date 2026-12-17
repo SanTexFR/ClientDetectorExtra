@@ -15,7 +15,6 @@ import net.kyori.adventure.title.Title;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import santexfr.common.*;
-import santexfr.common.rules.Rule;
 import santexfr.common.rules.RuleContext;
 import santexfr.common.rules.RuleEngine;
 
@@ -82,11 +81,17 @@ public final class VelocityDetector{
 
     private void addChannel(@NotNull Player p,@NotNull String channel){
         if(!plugin.settings().modsEnabled)return;
-        final int idx=channel.indexOf(':');
-        final String ns=(idx>0?channel.substring(0,idx):channel).toLowerCase(Locale.ROOT);
-        if(ProxyProtocol.isInternalNamespace(ns))return;
+        //Nom forgé (vide, caractères interdits) : ignoré, il ne doit pas compter comme un mod
+        final String ns=Sanitize.channelNamespace(channel);
+        if(ns==null||ProxyProtocol.isInternalNamespace(ns))return;
         if(namespaces.computeIfAbsent(p.getUniqueId(),k->ConcurrentHashMap.newKeySet()).add(ns))
             plugin.debug("Canal enregistré par "+p.getUsername()+" : "+channel);
+    }
+
+    /** Oublie les joueurs partis sans événement de déconnexion. */
+    void sweep(@NotNull Set<UUID> online){
+        brands.keySet().retainAll(online);
+        namespaces.keySet().retainAll(online);
     }
 
     @Subscribe
@@ -214,24 +219,33 @@ public final class VelocityDetector{
                 mods(p),null);
     }
 
-    private void evaluate(@NotNull Player p,@NotNull RuleEngine.Phase phase){
-        if(p.hasPermission("clientdetector.bypass.blacklist"))return;
+    private List<RuleEngine.Match> evaluate(@NotNull Player p,@NotNull RuleEngine.Phase phase){
+        if(p.hasPermission("clientdetector.bypass.blacklist"))return List.of();
         final Settings st=plugin.settings();
-        for(final RuleEngine.Match match:RuleEngine.evaluate(p.getUniqueId(),st.rules,context(p),phase)){
-            final Rule rule=match.rule();
-            plugin.debug("Règle \""+rule.name+"\" déclenchée pour "+p.getUsername()+" : "+match.detail());
-            if(rule.verdict!=VerdictStore.Level.CLEAN){
-                VerdictStore.flag(p.getUniqueId(),rule.verdict,rule.reason+" ("+match.detail()+")");
+        final List<RuleEngine.Match> matches=RuleEngine.evaluate(p.getUniqueId(),st.rules,context(p),phase);
+        Detections.apply(p.getUniqueId(),p.getUsername(),matches,new Detections.Sink(){
+            @Override
+            public void flag(@NotNull VerdictStore.Level level,@NotNull String reason){
+                VerdictStore.flag(p.getUniqueId(),level,reason);
                 sendVerdict(p);
             }
 
-            final String template=plugin.messages().raw("alert-rule").replace("%rule%",rule.name).replace("%reason%",rule.reason);
-            if(rule.punish&&st.blacklistEnabled){
-                punish(p,match.detail(),template);
-            }else if(rule.alert){
-                broadcast(plugin.messages().format(plugin.messages().raw("prefix")+template,"%player%",p.getUsername(),"%brand%",match.detail()));
+            @Override
+            public void punish(@NotNull String detail,@NotNull String template){
+                VelocityDetector.this.punish(p,detail,template);
             }
-        }
+
+            @Override
+            public void alert(@NotNull String template,@NotNull String detail){
+                broadcast(plugin.messages().format(plugin.messages().raw("prefix")+template,"%player%",p.getUsername(),"%brand%",detail));
+            }
+
+            @Override
+            public @NotNull String raw(@NotNull String key){
+                return plugin.messages().raw(key);
+            }
+        });
+        return matches;
     }
 
     //SANCTIONS

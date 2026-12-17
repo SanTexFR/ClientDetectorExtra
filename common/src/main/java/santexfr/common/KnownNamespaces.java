@@ -47,6 +47,7 @@ public final class KnownNamespaces{
         final List<String> fresh=new ArrayList<>();
         for(final String ns:namespaces)if(known.add(ns.toLowerCase(Locale.ROOT)))fresh.add(ns);
         if(fresh.isEmpty())return List.of();
+        if(!learning)DiscordSummary.onNewMods(fresh);
         Platform.get().runAsync(()->{
             try{
                 final List<String> all=new ArrayList<>(known);

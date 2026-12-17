@@ -118,7 +118,7 @@ public final class HistoryViews{
         return stats(m,m.raw("prefix")+m.raw("stats-header-period").replace("%period%",period),merged,h.getUniquePlayersSince(since));
     }
 
-    /** "30m", "24h", "7d", "2w" -> millisecondes, ou -1 si invalide. */
+    /** "30s", "30m", "24h", "7d", "2w", "1y" -> millisecondes, ou -1 si invalide. */
     public static long parseDuration(@NotNull String input){
         final String s=input.toLowerCase(Locale.ROOT);
         if(s.length()<2)return -1;
@@ -128,11 +128,14 @@ public final class HistoryViews{
         }catch(NumberFormatException e){
             return -1;
         }
+        if(n<=0)return -1;
         return switch(s.charAt(s.length()-1)){
+            case 's'->n*1_000L;
             case 'm'->n*60_000L;
             case 'h'->n*3_600_000L;
             case 'd'->n*86_400_000L;
             case 'w'->n*604_800_000L;
+            case 'y'->n*31_536_000_000L;
             default->-1;
         };
     }

@@ -97,6 +97,11 @@ webhooks:
   mention-on:
     - "blacklist"
     - "unknown"
+  # Résumé envoyé sur le webhook : joueurs et clients (historique requis), détections par règle, nouveaux mods
+  summary:
+    enabled: false
+    interval: daily # daily (chaque jour) ou weekly (chaque semaine)
+    hour: 9 # Heure d'envoi (heure du serveur)
   embed:
     enabled: true # Messages en embed (couleurs, avatar, champs) au lieu de texte brut
     avatar-url: "https://mc-heads.net/avatar/%player%/64" # Laisse vide pour ne pas afficher d'avatar
@@ -114,6 +119,30 @@ webhooks:
       blacklist: ["player", "reason", "strike", "mods"]
       unknown: ["player", "client", "mods"]
 
+# Score de risque : chaque règle peut ajouter des points (score: 5). Au seuil, le joueur prend le verdict choisi,
+# même si aucune règle seule n'était assez sûre pour le sanctionner.
+risk:
+  enabled: true
+  threshold: 10
+  verdict: suspect
+  punish: false # true : applique les actions de la blacklist au passage du seuil
+
+# Signatures de triche téléchargées depuis GitHub (nouveaux clients, mods, clés de sonde), sans attendre une mise à jour.
+# Elles s'ajoutent aux règles qui contiennent "@remote". Ce ne sont que des mots-clés, jamais un client légitime.
+signatures:
+  enabled: true
+  url: "https://raw.githubusercontent.com/SanTexFR/ClientDetectorExtra/main/signatures.txt"
+  refresh-hours: 12
+
+# Tableau de bord web en lecture seule : joueurs connectés, détections, clients, fiche joueur.
+# Jeton : dashboard-token.txt (créé au premier lancement) ou "token" ci-dessous. Ouvre http://127.0.0.1:8765/?token=TON_JETON
+# Garde bind sur 127.0.0.1 et passe par un proxy HTTPS pour y accéder depuis l'extérieur.
+dashboard:
+  enabled: false
+  bind: "127.0.0.1"
+  port: 8765
+  token: ""
+
 # Règles de détection : chaque règle a des conditions (toutes doivent être vraies) et une conséquence.
 # Conditions disponibles (toutes optionnelles) :
 #   brand: ["mot-clé", "regex:^exact$"]   le brand contient un mot-clé, ou correspond à la regex
@@ -128,15 +157,18 @@ webhooks:
 #   punish: true   applique les actions de la blacklist (actions, sanctions graduées, récidive)
 #   alert: true    prévient le staff (si punish est false ; avec punish, c'est l'action NOTIFY qui prévient)
 #   reason: "texte affiché dans les alertes et le verdict"
+#   score: 5       points de risque ajoutés au joueur (voir risk:)
+#   observe: true  alerte seulement (mention observation), sans sanction ni verdict ; observe-until: "2026-12-31" jusqu'à une date
+# "@remote" dans brand ou mods ajoute les signatures téléchargées (voir signatures:)
 # Teste tes règles avec /cdetect test <brand> [mods...]
 rules:
   - name: "cheat-clients"
-    brand: ["meteor", "wurst", "cheat", "liquidbounce", "impact", "aristois", "future", "inertia", "sigma"]
+    brand: ["meteor", "wurst", "cheat", "liquidbounce", "impact", "aristois", "future", "inertia", "sigma", "@remote"]
     verdict: cheat
     punish: true
     reason: "Client de triche"
   - name: "cheat-mods"
-    mods: ["wurst", "meteor", "liquidbounce", "thunderhack", "aristois", "bleachhack", "coffee client", "lumina", "killaura", "xray", "chestesp", "trouser streak", "glazed", "ui utils"]
+    mods: ["wurst", "meteor", "liquidbounce", "thunderhack", "aristois", "bleachhack", "coffee client", "lumina", "killaura", "xray", "chestesp", "trouser streak", "glazed", "ui utils", "@remote"]
     verdict: cheat
     punish: true
     reason: "Mod interdit"
@@ -152,19 +184,23 @@ rules:
     brand: ["regex:^(vanilla|minecraft)$"]
     channels-any: ["*"]
     verdict: suspect
+    score: 5
     reason: "Faux brand vanilla"
   # Brands envoyés en dur par des clients de triche pour imiter Lunar
   - name: "liquidbounce-spoof"
     brand: ["regex:^lunarclient:v2\\.21\\.33-2612$"]
     verdict: suspect
+    score: 5
     reason: "Faux Lunar (LiquidBounce)"
   - name: "thunderhack-spoof"
     brand: ["regex:^lunarclient:1\\.20\\.(4|1)$"]
     verdict: suspect
+    score: 5
     reason: "Faux Lunar (ThunderHack)"
   - name: "cheatbreaker-spoof"
     brand: ["regex:^CB$"]
     verdict: suspect
+    score: 5
     reason: "Faux CheatBreaker"
   # Un brand Lunar/Feather sans ses canaux (désactivées : à tester avant, risque de faux positifs)
   - name: "fake-lunar"
@@ -183,25 +219,30 @@ rules:
     brand: ["geyser"]
     bedrock: false
     verdict: suspect
+    score: 5
     reason: "Faux joueur Geyser"
   - name: "blank-brand"
     brand: ["regex:^$"]
     verdict: suspect
+    score: 3
     reason: "Brand vide"
   - name: "vanilla-variant"
     brand: ["vanilla"]
     brand-not: ["regex:^vanilla$"]
     verdict: suspect
+    score: 3
     reason: "Variante bizarre de vanilla"
   # Mods faits pour cacher les autres mods
   - name: "hider-mods"
     mods: ["opsec", "exploitpreventer", "noexploit"]
     verdict: suspect
+    score: 5
     reason: "Mod masqueur"
   # Client qui bloque la sonde par panneau (seulement si la sonde est activée)
   - name: "probe-protected"
     probe: protected
     verdict: protected
+    score: 4
     alert: false
     reason: "Bloque la sonde par panneau"
 

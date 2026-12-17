@@ -1,6 +1,7 @@
 package santexfr.common.rules;
 
 import org.jetbrains.annotations.NotNull;
+import santexfr.common.VerdictStore;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,6 +22,10 @@ public final class RuleEngine{
     public record Match(@NotNull Rule rule,@NotNull String detail){}
 
     private static final Map<UUID,Set<String>> fired=new ConcurrentHashMap<>();
+    /** Règles déclenchées pendant la session, dans l'ordre (pour /cdetect why). */
+    private static final Map<UUID,List<Match>> history=new ConcurrentHashMap<>();
+    /** Score de risque de la session (somme des "score:" des règles déclenchées). */
+    private static final Map<UUID,Integer> scores=new ConcurrentHashMap<>();
 
     private RuleEngine(){}
 
@@ -31,6 +36,7 @@ public final class RuleEngine{
         for(final Match m:test(rules,ctx,phase)){
             if(done.add(m.rule().name))matches.add(m);
         }
+        if(!matches.isEmpty())history.computeIfAbsent(player,k->Collections.synchronizedList(new ArrayList<>())).addAll(matches);
         return matches;
     }
 
@@ -52,7 +58,45 @@ public final class RuleEngine{
         return true;
     }
 
+    /**
+     * Canaux qui justifient une sonde par panneau : un brand vanilla qui déclare des canaux,
+     * ou une règle de canaux/mods qui vient de rendre le joueur suspect (ou pire).
+     */
+    public static boolean suspiciousChannels(@NotNull RuleContext ctx,@NotNull List<Match> justFired){
+        if(ctx.brand().toLowerCase(Locale.ROOT).contains("vanilla")&&!ctx.namespaces().isEmpty())return true;
+        for(final Match m:justFired)
+            if(m.rule().needsMods()&&!m.rule().observing()&&m.rule().verdict.ordinal()>=VerdictStore.Level.SUSPECT.ordinal())return true;
+        return false;
+    }
+
+    /** Règles déclenchées pour ce joueur pendant la session, dans l'ordre. */
+    public static @NotNull List<Match> fired(@NotNull UUID player){
+        final List<Match> list=history.get(player);
+        if(list==null)return List.of();
+        synchronized(list){
+            return List.copyOf(list);
+        }
+    }
+
+    /** Ajoute des points de risque et renvoie le nouveau total. */
+    public static int addScore(@NotNull UUID player,int points){
+        return scores.merge(player,points,Integer::sum);
+    }
+
+    public static int score(@NotNull UUID player){
+        return scores.getOrDefault(player,0);
+    }
+
     public static void clear(@NotNull UUID player){
         fired.remove(player);
+        history.remove(player);
+        scores.remove(player);
+    }
+
+    /** Oublie les joueurs qui ne sont plus connectés (déconnexion ratée, par exemple pendant la configuration). */
+    public static void retain(@NotNull Set<UUID> online){
+        fired.keySet().retainAll(online);
+        history.keySet().retainAll(online);
+        scores.keySet().retainAll(online);
     }
 }

@@ -5,6 +5,7 @@ import net.md_5.bungee.api.event.PostLoginEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.api.plugin.Plugin;
 import net.md_5.bungee.event.EventHandler;
+import net.md_5.bungee.api.connection.ProxiedPlayer;
 import org.bstats.bungeecord.Metrics;
 import org.jetbrains.annotations.NotNull;
 import org.yaml.snakeyaml.Yaml;
@@ -16,8 +17,11 @@ import java.io.InputStream;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
@@ -32,7 +36,7 @@ public final class ClientDetectorBungee extends Plugin implements Platform,Liste
     private volatile Settings settings;
     private volatile Map<?,?> rawConfig=Map.of();
     private final BungeeMessages messages=new BungeeMessages(this);
-    private BungeeDetector detector;
+    private volatile BungeeDetector detector;
 
     @Override
     public void onEnable(){
@@ -52,6 +56,7 @@ public final class ClientDetectorBungee extends Plugin implements Platform,Liste
     @Override
     public void onDisable(){
         getProxy().unregisterChannel(ProxyProtocol.CHANNEL);
+        CommonServices.stop();
         HistoryService.stop();
     }
 
@@ -80,6 +85,7 @@ public final class ClientDetectorBungee extends Plugin implements Platform,Liste
         settings=new Settings(new YamlConfigSource(rawConfig));
         messages.load(new YamlConfigSource(rawConfig).getString("language","fr"));
         HistoryService.start();
+        CommonServices.start();
     }
 
     void copyResource(@NotNull String resource,@NotNull File target)throws IOException{
@@ -159,6 +165,28 @@ public final class ClientDetectorBungee extends Plugin implements Platform,Liste
     @Override
     public void runAsync(@NotNull Runnable task){
         getProxy().getScheduler().runAsync(this,task);
+    }
+
+    @Override
+    public @NotNull List<PlayerInfo> onlinePlayers(){
+        final BungeeDetector d=detector;
+        if(d==null)return List.of();
+        final List<PlayerInfo> list=new ArrayList<>();
+        for(final ProxiedPlayer p:getProxy().getPlayers()){
+            final String server=p.getServer()==null?"-":p.getServer().getInfo().getName();
+            list.add(new PlayerInfo(p.getUniqueId(),p.getName(),d.brand(p),d.isBedrock(p),server));
+        }
+        return list;
+    }
+
+    @Override
+    public void sweep(@NotNull Set<UUID> online){
+        if(detector!=null)detector.sweep(online);
+    }
+
+    @Override
+    public @NotNull String plainMessage(@NotNull String key){
+        return messages.plain(key);
     }
 
     @Override

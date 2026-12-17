@@ -26,6 +26,12 @@ public class DiscordWebhook{
 
     /** Embed précédé d'un texte (ex : mention d'un rôle "<@&id>" ou "@here"), vide pour aucun. */
     public static void sendEmbed(String urlString,@NotNull String content,@NotNull String title,int color,@Nullable String avatarPlayer,@NotNull Map<String,String> fields){
+        sendEmbed(urlString,content,title,color,avatarPlayer,fields,true);
+    }
+
+    /** @param inline champs côte à côte (true) ou l'un sous l'autre (false, pour les listes) */
+    public static void sendEmbed(String urlString,@NotNull String content,@NotNull String title,int color,@Nullable String avatarPlayer,
+                                 @NotNull Map<String,String> fields,boolean inline){
         final StringBuilder json=new StringBuilder("{");
         if(!content.isEmpty())json.append("\"content\":\"").append(escape(content)).append("\",");
         json.append("\"embeds\":[{\"title\":\"").append(escape(title)).append("\",\"color\":").append(color);
@@ -38,7 +44,7 @@ public class DiscordWebhook{
         for(final Map.Entry<String,String> f:fields.entrySet()){
             if(!first)json.append(',');
             first=false;
-            json.append("{\"name\":\"").append(escape(f.getKey())).append("\",\"value\":\"").append(escape(f.getValue())).append("\",\"inline\":true}");
+            json.append("{\"name\":\"").append(escape(f.getKey())).append("\",\"value\":\"").append(escape(f.getValue())).append("\",\"inline\":").append(inline).append('}');
         }
         json.append("],\"footer\":{\"text\":\"ClientDetectorExtra\"},\"timestamp\":\"").append(Instant.now()).append("\"}]}");
         post(urlString,json.toString());

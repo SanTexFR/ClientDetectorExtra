@@ -23,6 +23,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import santexfr.ClientDetectorExtra;
+import santexfr.common.Signatures;
 import santexfr.DetectorManager;
 import santexfr.common.Settings;
 import santexfr.common.rules.Rule;
@@ -94,7 +95,7 @@ public final class SignProbe implements Listener{
     @EventHandler
     public void onJoin(PlayerJoinEvent e){
         final Settings st=ClientDetectorExtra.getInstance().getSettings();
-        if(!st.signProbeEnabled||st.signProbeKeys.isEmpty())return;
+        if(!st.signProbeEnabled||Signatures.probeKeys(st).isEmpty())return;
         final Player p=e.getPlayer();
         if(p.hasPermission("clientdetector.bypass.probe"))return;
         ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->start(p,null,false),Math.max(20L,st.signProbeDelaySeconds*20L));
@@ -118,13 +119,18 @@ public final class SignProbe implements Listener{
         if(task!=null)task.cancel();
     }
 
+    /** Une sonde (ou sa 2e passe) est en cours pour ce joueur. */
+    public boolean isRunning(@NotNull UUID player){
+        return runs.containsKey(player)||secondPassPending.contains(player);
+    }
+
     /**
      * Lance une sonde complète.
      * @param requester joueur ou console à qui envoyer le résultat (null = alertes habituelles uniquement)
      */
     public void start(@NotNull Player p,@Nullable CommandSender requester,boolean secondPass){
         if(!p.isOnline()||runs.containsKey(p.getUniqueId())||(!secondPass&&secondPassPending.contains(p.getUniqueId())))return;
-        final List<String> keys=new ArrayList<>(ClientDetectorExtra.getInstance().getSettings().signProbeKeys.keySet());
+        final List<String> keys=new ArrayList<>(Signatures.probeKeys(ClientDetectorExtra.getInstance().getSettings()).keySet());
         if(keys.isEmpty())return;
         final UUID requesterId=requester instanceof Player rp?rp.getUniqueId():(requester==null?null:new UUID(0,0));
         final Run run=new Run(requesterId,secondPass);
@@ -214,7 +220,7 @@ public final class SignProbe implements Listener{
                 final String reply=PLAIN.serialize(lines.get(i+1)).trim();
                 //Vanilla renvoie la clé brute (ou rien) ; un texte différent = le client connaît cette clé
                 if(!reply.isEmpty()&&!reply.equals(rawKey(key))){
-                    run.detected.add(inst.getSettings().signProbeKeys.getOrDefault(key,rawKey(key)));
+                    run.detected.add(Signatures.probeKeys(inst.getSettings()).getOrDefault(key,rawKey(key)));
                     inst.debug("Sonde panneau : "+p.getName()+" a répondu \""+reply+"\" pour "+key);
                 }
             }

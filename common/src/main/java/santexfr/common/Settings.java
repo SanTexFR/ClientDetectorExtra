@@ -83,6 +83,35 @@ public final class Settings{
     public final boolean webhookAlertBlacklist;
     public final String embedAvatarUrl;
 
+    //SCORE DE RISQUE
+    public final boolean riskEnabled;
+    public final int riskThreshold;
+    public final VerdictStore.Level riskVerdict;
+    public final boolean riskPunish;
+
+    //SIGNATURES DISTANTES
+    public final boolean signaturesEnabled;
+    public final String signaturesUrl;
+    public final int signaturesRefreshHours;
+
+    //SONDE AUTOMATIQUE
+    /** Sonde lancée quand un brand vanilla arrive avec des canaux, ou quand une règle MODS rend le joueur suspect. */
+    public final boolean probeOnSuspiciousChannels;
+
+    //RÉSUMÉ DISCORD
+    public final boolean webhookEnabled;
+    public final String webhookUrl;
+    public final boolean summaryEnabled;
+    /** true : chaque semaine, false : chaque jour */
+    public final boolean summaryWeekly;
+    public final int summaryHour;
+
+    //TABLEAU DE BORD WEB
+    public final boolean dashboardEnabled;
+    public final String dashboardBind;
+    public final int dashboardPort;
+    public final String dashboardToken;
+
     //BRAND ALIASES (mot-clé en minuscules -> nom affiché), dans l'ordre de la config
     public final LinkedHashMap<String,String> brandAliases;
 
@@ -169,6 +198,34 @@ public final class Settings{
         webhookAlertBlacklist=c.getBoolean("webhooks.alert-blacklist",true);
         embedAvatarUrl=c.getString("webhooks.embed.avatar-url","https://mc-heads.net/avatar/%player%/64");
 
+        riskEnabled=c.getBoolean("risk.enabled",true);
+        riskThreshold=Math.max(1,c.getInt("risk.threshold",10));
+        VerdictStore.Level level;
+        try{
+            level=VerdictStore.Level.valueOf(str(c,"risk.verdict","suspect").trim().toUpperCase(Locale.ROOT));
+        }catch(IllegalArgumentException e){
+            level=VerdictStore.Level.SUSPECT;
+        }
+        riskVerdict=level;
+        riskPunish=c.getBoolean("risk.punish",false);
+
+        signaturesEnabled=c.getBoolean("signatures.enabled",true);
+        signaturesUrl=str(c,"signatures.url",Signatures.DEFAULT_URL).trim();
+        signaturesRefreshHours=Math.max(1,c.getInt("signatures.refresh-hours",12));
+
+        probeOnSuspiciousChannels=c.getBoolean("detection.sign-probe.on-suspicious-channels",true);
+
+        webhookEnabled=c.getBoolean("webhooks.enabled",false);
+        webhookUrl=str(c,"webhooks.url","").trim();
+        summaryEnabled=c.getBoolean("webhooks.summary.enabled",false);
+        summaryWeekly="weekly".equalsIgnoreCase(str(c,"webhooks.summary.interval","daily").trim());
+        summaryHour=Math.max(0,Math.min(23,c.getInt("webhooks.summary.hour",9)));
+
+        dashboardEnabled=c.getBoolean("dashboard.enabled",false);
+        dashboardBind=str(c,"dashboard.bind","127.0.0.1").trim();
+        dashboardPort=Math.max(1,Math.min(65535,c.getInt("dashboard.port",8765)));
+        dashboardToken=str(c,"dashboard.token","").trim();
+
         brandAliases=new LinkedHashMap<>();
         for(final String key:c.getKeys("brand-aliases")){
             final String name=c.getString("brand-aliases."+key,key);
@@ -181,6 +238,11 @@ public final class Settings{
         final Map.Entry<Integer,List<String>> e=graduatedSteps.floorEntry(strike);
         if(e!=null)return e.getValue();
         return graduatedSteps.isEmpty()?actions:graduatedSteps.firstEntry().getValue();
+    }
+
+    private static @NotNull String str(@NotNull ConfigSource c,@NotNull String path,@NotNull String def){
+        final String v=c.getString(path,def);
+        return v==null?def:v;
     }
 
     private static List<String> lowerList(List<String> in){

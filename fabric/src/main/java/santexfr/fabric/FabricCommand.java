@@ -11,7 +11,9 @@ import santexfr.common.HistoryManager;
 import santexfr.common.HistoryService;
 import santexfr.common.HistoryViews;
 import santexfr.common.Settings;
+import santexfr.common.Signatures;
 import santexfr.common.VerdictStore;
+import santexfr.common.WhyView;
 import santexfr.common.rules.RuleContext;
 import santexfr.common.rules.RuleEngine;
 import santexfr.fabric.compat.ArgsCompat;
@@ -55,6 +57,8 @@ final class FabricCommand{
                     FabricMenu.openMain(p,0);
                     return 1;
                 }))
+                .then(Commands.literal("why").then(ArgsCompat.suggest(Commands.argument("player",ArgsCompat.word()),players)
+                        .executes(ctx->why(ctx,plugin))))
                 .then(Commands.literal("probe").then(ArgsCompat.suggest(Commands.argument("player",ArgsCompat.word()),players)
                         .executes(ctx->probe(ctx,plugin))))
                 .then(Commands.literal("history").then(ArgsCompat.suggest(Commands.argument("player",ArgsCompat.word()),players)
@@ -82,7 +86,7 @@ final class FabricCommand{
         final FabricMessages m=plugin.messages();
         ctx.getSource().sendSystemMessage(m.format("<#55ffff>--- ClientDetectorExtra (Fabric) ---"));
         for(final String line:List.of("gui","probe <player>","info <player>","lookup <player>","list <client>","mods <player>","history <player>",
-                "strikes <player> [reset]","stats [duration]","export <history|stats> [duration]","test <brand> [mods...]","alerts","reload"))
+                "strikes <player> [reset]","stats [duration]","export <history|stats> [duration]","test <brand> [mods...]","why <player>","alerts","reload"))
             ctx.getSource().sendSystemMessage(m.format("<#ffffff>/cdetect "+line.replace("<","\\<")));
         return 1;
     }
@@ -197,15 +201,29 @@ final class FabricCommand{
         for(final HistoryViews.Line line:lines)source.sendSystemMessage(plugin.messages().format(line.raw(),line.placeholders()));
     }
 
+    private static int why(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){
+        final ServerPlayer p=ctx.getSource().getServer().getPlayerList().getPlayerByName(ArgsCompat.getString(ctx,"player"));
+        if(p==null){
+            ctx.getSource().sendSystemMessage(plugin.messages().get("player-not-found",true));
+            return 0;
+        }
+        send(ctx.getSource(),plugin,WhyView.why(plugin.messages(),p.getUUID(),p.getPlainTextName(),FabricDetector.context(p)));
+        return 1;
+    }
+
     private static int probe(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){
         final FabricMessages m=plugin.messages();
-        if(plugin.settings().signProbeKeys.isEmpty()){
+        if(Signatures.probeKeys(plugin.settings()).isEmpty()){
             ctx.getSource().sendSystemMessage(m.get("probe-unavailable",true));
             return 0;
         }
         final ServerPlayer p=ctx.getSource().getServer().getPlayerList().getPlayerByName(ArgsCompat.getString(ctx,"player"));
         if(p==null){
             ctx.getSource().sendSystemMessage(m.get("player-not-found",true));
+            return 0;
+        }
+        if(FabricSignProbe.isRunning(p.getUUID())){
+            ctx.getSource().sendSystemMessage(m.get("probe-already-running",true,"%player%",p.getPlainTextName()));
             return 0;
         }
         ctx.getSource().sendSystemMessage(m.get("probe-started",true,"%player%",p.getPlainTextName()));

@@ -14,6 +14,7 @@ import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import org.bstats.velocity.Metrics;
 import org.jetbrains.annotations.NotNull;
 import org.yaml.snakeyaml.Yaml;
+import santexfr.common.CommonServices;
 import santexfr.common.HistoryService;
 import santexfr.common.Platform;
 import santexfr.common.ProxyProtocol;
@@ -29,8 +30,11 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
@@ -57,7 +61,7 @@ public final class ClientDetectorVelocity implements Platform{
     private volatile Settings settings;
     private volatile Map<?,?> rawConfig=Map.of();
     private final VelocityMessages messages=new VelocityMessages(this);
-    private VelocityDetector detector;
+    private volatile VelocityDetector detector;
 
     /** Identifiant bStats de la version Velocity (bstats.org). */
     private static final int BSTATS_ID=36103;
@@ -119,6 +123,7 @@ public final class ClientDetectorVelocity implements Platform{
     @Subscribe
     public void onShutdown(ProxyShutdownEvent e){
         proxy.getChannelRegistrar().unregister(CHANNEL,REGISTER);
+        CommonServices.stop();
         HistoryService.stop();
     }
 
@@ -147,6 +152,7 @@ public final class ClientDetectorVelocity implements Platform{
         settings=new Settings(new YamlConfigSource(rawConfig));
         messages.load(new YamlConfigSource(rawConfig).getString("language","fr"));
         HistoryService.start();
+        CommonServices.start();
     }
 
     /** Copie un fichier par défaut du jar. */
@@ -204,6 +210,28 @@ public final class ClientDetectorVelocity implements Platform{
     /** Exécute une tâche après un délai. */
     public void runLater(@NotNull Runnable task,long delayMillis){
         proxy.getScheduler().buildTask(this,task).delay(delayMillis,TimeUnit.MILLISECONDS).schedule();
+    }
+
+    @Override
+    public @NotNull List<PlayerInfo> onlinePlayers(){
+        final VelocityDetector d=detector;
+        if(d==null)return List.of();
+        final List<PlayerInfo> list=new ArrayList<>();
+        for(final Player p:proxy.getAllPlayers()){
+            final String server=p.getCurrentServer().map(c->c.getServerInfo().getName()).orElse("-");
+            list.add(new PlayerInfo(p.getUniqueId(),p.getUsername(),d.brand(p),d.isBedrock(p),server));
+        }
+        return list;
+    }
+
+    @Override
+    public void sweep(@NotNull Set<UUID> online){
+        if(detector!=null)detector.sweep(online);
+    }
+
+    @Override
+    public @NotNull String plainMessage(@NotNull String key){
+        return messages.plain(key);
     }
 
     @Override

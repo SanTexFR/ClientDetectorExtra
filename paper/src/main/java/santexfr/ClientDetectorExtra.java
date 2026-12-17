@@ -1,5 +1,7 @@
 package santexfr;
 
+import santexfr.common.CommonServices;
+import santexfr.common.HistoryViews;
 import santexfr.common.Platform;
 import santexfr.common.Settings;
 import santexfr.internal.BukkitConfigSource;
@@ -10,7 +12,9 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bstats.bukkit.Metrics;
+import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -37,8 +41,11 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -75,6 +82,9 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
 
     private final@NotNull ConcurrentHashMap<@NotNull String,@NotNull String>msgCache=new ConcurrentHashMap<>();
     private final@NotNull ConcurrentHashMap<@NotNull String,@NotNull String>rawMiniCache=new ConcurrentHashMap<>();
+    /** Messages MiniMessage bruts sans préfixe (et listes), pour les réponses communes (/cdetect why). */
+    private final@NotNull ConcurrentHashMap<@NotNull String,@NotNull String>miniCache=new ConcurrentHashMap<>();
+    private final@NotNull ConcurrentHashMap<@NotNull String,@NotNull List<@NotNull String>>miniListCache=new ConcurrentHashMap<>();
     private final@NotNull ConcurrentHashMap<@NotNull String,@NotNull List<@NotNull String>>listMsgCache=new ConcurrentHashMap<>();
 
     //METHODS(INSTANCES)
@@ -109,6 +119,7 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
         else getLogger().info("Sonde par panneau indisponible (Paper 1.21.4+ requis).");
 
         startHistory();
+        CommonServices.start();
 
         if(getServer().getPluginManager().getPlugin("PlaceholderAPI")!=null){
             new ClientPlaceholders(this).register();
@@ -124,6 +135,7 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
     @Override
     public void onDisable(){
         msgCache.clear();
+        CommonServices.stop();
         stopHistory();
     }
 
@@ -168,6 +180,7 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
         loadConfiguration();
         stopHistory();
         startHistory();
+        CommonServices.start();
     }
 
     public@Nullable HistoryManager getHistoryManager(){
@@ -196,6 +209,8 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
         msgCache.clear();
         listMsgCache.clear();
         rawMiniCache.clear();
+        miniCache.clear();
+        miniListCache.clear();
 
         //LANG
         final String lang=getConfig().getString("language","fr").toLowerCase();
@@ -223,6 +238,7 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
         if(legacy!=null)for(final String k:legacy.getKeys(false))raw.put(k,legacy.get(k));
 
         final String prefix=String.valueOf(raw.getOrDefault("prefix",""));
+        miniCache.put("prefix",prefix);
         this.cachedPrefix=color(prefix);
 
         for(final Map.Entry<String,Object>en:raw.entrySet()){
@@ -233,11 +249,13 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
                 continue;
             }
             if(en.getValue() instanceof List<?> list){
+                miniListCache.put(key,list.stream().map(String::valueOf).collect(Collectors.toList()));
                 listMsgCache.put(key,list.stream().map(o->color(String.valueOf(o))).collect(Collectors.toList()));
                 continue;
             }
             final String rawMsg=String.valueOf(en.getValue());
             rawMiniCache.put(key,prefix+rawMsg);
+            miniCache.put(key,rawMsg);
             msgCache.put(key,color(rawMsg));
             msgCache.put(key+"_prefixed",color(prefix+rawMsg));
         }
@@ -316,6 +334,62 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
     @Override
     public @NotNull String baseBrand(@NotNull String rawBrand){
         return getApi().getBaseBrand(rawBrand);
+    }
+
+    @Override
+    public @NotNull List<PlayerInfo> onlinePlayers(){
+        final List<PlayerInfo> list=new ArrayList<>();
+        try{
+            for(final Player p:new ArrayList<>(Bukkit.getOnlinePlayers())){
+                final String brand=DetectorManager.getBrandOf(p);
+                list.add(new PlayerInfo(p.getUniqueId(),p.getName(),brand==null?"?":brand,getApi().isBedrock(p),"local"));
+            }
+        }catch(RuntimeException e){
+            //Liste modifiée pendant la lecture : la prochaine fois
+            return List.of();
+        }
+        return list;
+    }
+
+    @Override
+    public void sweep(@NotNull Set<UUID> online){
+        DetectorManager.sweep(online);
+        ModChannelListener.sweep(online);
+    }
+
+    @Override
+    public @Nullable HistoryManager history(){
+        return historyManager;
+    }
+
+    @Override
+    public @NotNull String plainMessage(@NotNull String key){
+        return getRawMessage(key).replaceAll("§[0-9a-fk-orx]","");
+    }
+
+    /** Accès MiniMessage brut aux messages, pour les réponses communes. */
+    public @NotNull HistoryViews.Messages miniMessages(){
+        return new HistoryViews.Messages(){
+            @Override
+            public @NotNull String raw(@NotNull String key){
+                return miniCache.getOrDefault(key,"<red>Missing msg: "+key);
+            }
+
+            @Override
+            public @NotNull List<String> rawList(@NotNull String key){
+                return miniListCache.getOrDefault(key,List.of("<red>Missing list: "+key));
+            }
+        };
+    }
+
+    /** Affiche des lignes communes (modèle MiniMessage + placeholders échappés). */
+    public void sendLines(@NotNull CommandSender s,@NotNull List<HistoryViews.Line> lines){
+        for(final HistoryViews.Line line:lines){
+            String raw=line.raw();
+            final String[] ph=line.placeholders();
+            for(int i=0;i+1<ph.length;i+=2)raw=raw.replace(ph[i],MiniMessage.miniMessage().escapeTags(ph[i+1]));
+            s.sendMessage(MiniMessage.miniMessage().deserialize(raw));
+        }
     }
 
     /** Log détaillé, seulement si "debug: true" dans la config. */

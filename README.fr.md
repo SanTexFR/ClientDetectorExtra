@@ -22,6 +22,13 @@
 - **🏷️ Noms de mods lisibles :** Les mods légitimes connus sont affichés par leur nom (Simple Voice Chat, Xaero's Minimap, Replay Mod...) au lieu du nom technique.
 - **🆕 Alerte client inconnu :** Le staff est prévenu la première fois qu'un client jamais vu sur le serveur apparaît (souvent un nouveau client de triche).
 - **🧪 Testeur de règles :** `/cdetect test <brand> [mods...]` montre ce que ta blacklist ferait, sans attendre qu'un joueur se connecte.
+- **❓ Pourquoi ce joueur est signalé :** `/cdetect why <joueur>` affiche le brand, les canaux, les mods, la sonde, le verdict, le score de risque et toutes les règles déclenchées pendant la session.
+- **🎯 Score de risque :** les petits signaux s'additionnent (`score: 5` sur une règle) ; au-delà du seuil, le joueur devient SUSPECT, même si aucune règle seule n'était assez sûre.
+- **🔭 Mode observation par règle :** `observe: true` (ou `observe-until: "2026-12-31"`) sur une règle : elle prévient le staff sans sanctionner, pour vérifier les faux positifs avant d'activer les kicks.
+- **📡 Signatures distantes :** nouveaux clients de triche, mods et clés de sonde téléchargés depuis GitHub toutes les 12 heures (règles qui contiennent `"@remote"`), sans attendre une mise à jour. Uniquement des mots-clés, un client légitime ne peut jamais être visé.
+- **🪄 Sonde automatique sur canaux suspects :** un brand vanilla avec des canaux de mods, ou une règle de canaux qui rend un joueur suspect, lance la sonde par panneau sur ce joueur uniquement.
+- **🗓️ Résumé Discord :** embed quotidien ou hebdomadaire : joueurs, clients les plus utilisés, détections par règle, nouveaux mods vus.
+- **🖥️ Tableau de bord web :** page en lecture seule (protégée par jeton, sur localhost par défaut) : joueurs connectés avec verdict et score, dernières détections, répartition des clients, fiches joueurs.
 - **🔁 Récidive :** Un joueur kick X fois en Y minutes (qui se reconnecte en boucle) reçoit automatiquement une sanction plus lourde.
 - **📈 Sanctions graduées :** Avertissement, puis kick, puis ban : chaque infraction est comptée et a ses propres actions.
 - **👀 Mode observation & délai de grâce :** Teste ta blacklist sans sanctionner personne, et laisse quelques secondes au joueur (titre à l'écran) avant un kick ou un ban.
@@ -153,6 +160,17 @@ rules:
 
 Autres conditions : `brand-not` (whitelist), `no-channels`, `mods` (mods détectés), `probe` (`detected`, `protected`, `clean`), `bedrock`. Teste tes règles avec `/cdetect test <brand> [mods...]`. Les configs de la 1.4.0 sont converties automatiquement (sauvegarde dans `config.pre-rules.yml`).
 
+Options supplémentaires sur chaque règle :
+- `score: 5` : points de risque. Quand le total d'un joueur atteint `risk.threshold` (10 par défaut), il prend le verdict `risk.verdict` (SUSPECT), et les actions de la blacklist avec `risk.punish: true`.
+- `observe: true` ou `observe-until: "2026-12-31"` : la règle ne fait qu'alerter (avec la mention `[Observation]`), sans verdict, sanction ni score, jusqu'à cette date.
+- `"@remote"` dans `brand` ou `mods` : ajoute les signatures téléchargées depuis [`signatures.txt`](signatures.txt) (section `signatures:`). Seuls des mots-clés sont acceptés, jamais de regex, et un mot-clé qui toucherait un client légitime (vanilla, fabric, lunar, feather...) est refusé.
+
+`/cdetect why <joueur>` explique un verdict : brand, canaux, mods, sonde, score, règles déclenchées (avec `[observation]`, `[sanction]`, `[+points]`) et règles qui correspondent maintenant sans s'être déclenchées.
+
+### 🗓️ Résumé Discord & 🖥️ tableau de bord web
+- `webhooks.summary` : embed quotidien ou hebdomadaire sur ton webhook (joueurs et clients les plus utilisés depuis l'historique, détections par règle, nouveaux mods). Les compteurs sont gardés dans `summary-data.properties`.
+- `dashboard` : page web en lecture seule. Active-la puis ouvre `http://127.0.0.1:8765/?token=...` (jeton dans `dashboard-token.txt`, créé au premier lancement, ou `dashboard.token`). Elle écoute sur `127.0.0.1` par défaut : pour y accéder de l'extérieur, place un proxy HTTPS devant plutôt que d'ouvrir le port. Marche sur Paper, Fabric, Velocity et BungeeCord.
+
 ---
 
 ## 🧵 Fabric (mod serveur)
@@ -199,9 +217,10 @@ L'historique (MySQL, partageable avec tes serveurs Paper), les sanctions gradué
 | `/cdetect strikes <joueur> [reset]` | Affiche ou efface les infractions d'un joueur | `clientdetector.admin` |
 | `/cdetect probe <joueur>` | Lance la sonde par panneau sur un joueur et affiche le résultat | `clientdetector.admin` |
 | `/cdetect test <brand> [mods...]` | Montre quelles règles un client déclencherait, sans sanctionner personne | `clientdetector.admin` |
+| `/cdetect why <joueur>` | Pourquoi un joueur est signalé : brand, canaux, mods, sonde, verdict, score de risque, règles déclenchées | `clientdetector.admin` |
 | `/cdetect history <joueur>` | Affiche l'historique des clients d'un joueur | `clientdetector.admin` |
 | `/cdetect gui` | Ouvre le menu interactif répertoriant les clients actifs | `clientdetector.admin` |
-| `/cdetect stats [durée]` | Répartition en % des clients, triée. Avec une durée (`30m`, `24h`, `7d`, `2w`), utilise l'historique | `clientdetector.admin` |
+| `/cdetect stats [durée]` | Répartition en % des clients, triée. Avec une durée (`30m`, `24h`, `7d`, `2w`, `1y`), utilise l'historique | `clientdetector.admin` |
 | `/cdetect alerts` | Active/désactive tes propres alertes | `clientdetector.admin` |
 | `/cdetect dump` | Génère un rapport `pastes.dev` des statistiques actuelles | `clientdetector.admin` |
 | `/cdetect reload` | Recharge la config, les langues et reconnecte la base de l'historique (sans redémarrage) | `clientdetector.admin` |
@@ -331,6 +350,9 @@ detection:
     recheck-minutes: 0
     # Si le client ne répond pas ou ne traduit pas la clé de contrôle, on refait une sonde avant de le marquer PROTÉGÉ
     double-check: true
+    # Sonde lancée automatiquement quand les canaux d'un joueur sont douteux (brand vanilla avec des canaux de mods,
+    # ou règle de canaux qui le rend suspect), même si la sonde n'est pas activée pour tout le monde (enabled: false)
+    on-suspicious-channels: true
     # Lance une sonde quand un anticheat signale le joueur (événements trouvés automatiquement s'ils existent)
     on-anticheat-flag:
       enabled: true
@@ -396,6 +418,11 @@ webhooks:
   mention-on:
     - "blacklist"
     - "unknown"
+  # Résumé envoyé sur le webhook : joueurs et clients (historique requis), détections par règle, nouveaux mods
+  summary:
+    enabled: false
+    interval: daily # daily (chaque jour) ou weekly (chaque semaine)
+    hour: 9 # Heure d'envoi (heure du serveur)
   embed:
     enabled: true # Messages en embed (couleurs, avatar, champs) au lieu de texte brut
     avatar-url: "https://mc-heads.net/avatar/%player%/64" # Laisse vide pour ne pas afficher d'avatar
@@ -413,6 +440,30 @@ webhooks:
       blacklist: ["player", "reason", "strike", "mods"]
       unknown: ["player", "client", "mods"]
 
+# Score de risque : chaque règle peut ajouter des points (score: 5). Au seuil, le joueur prend le verdict choisi,
+# même si aucune règle seule n'était assez sûre pour le sanctionner.
+risk:
+  enabled: true
+  threshold: 10
+  verdict: suspect
+  punish: false # true : applique les actions de la blacklist au passage du seuil
+
+# Signatures de triche téléchargées depuis GitHub (nouveaux clients, mods, clés de sonde), sans attendre une mise à jour.
+# Elles s'ajoutent aux règles qui contiennent "@remote". Ce ne sont que des mots-clés, jamais un client légitime.
+signatures:
+  enabled: true
+  url: "https://raw.githubusercontent.com/SanTexFR/ClientDetectorExtra/main/signatures.txt"
+  refresh-hours: 12
+
+# Tableau de bord web en lecture seule : joueurs connectés, détections, clients, fiche joueur.
+# Jeton : dashboard-token.txt (créé au premier lancement) ou "token" ci-dessous. Ouvre http://127.0.0.1:8765/?token=TON_JETON
+# Garde bind sur 127.0.0.1 et passe par un proxy HTTPS pour y accéder depuis l'extérieur.
+dashboard:
+  enabled: false
+  bind: "127.0.0.1"
+  port: 8765
+  token: ""
+
 # Règles de détection : chaque règle a des conditions (toutes doivent être vraies) et une conséquence.
 # Conditions disponibles (toutes optionnelles) :
 #   brand: ["mot-clé", "regex:^exact$"]   le brand contient un mot-clé, ou correspond à la regex
@@ -427,15 +478,18 @@ webhooks:
 #   punish: true   applique les actions de la blacklist (actions, sanctions graduées, récidive)
 #   alert: true    prévient le staff (si punish est false ; avec punish, c'est l'action NOTIFY qui prévient)
 #   reason: "texte affiché dans les alertes et le verdict"
+#   score: 5       points de risque ajoutés au joueur (voir risk:)
+#   observe: true  alerte seulement (mention observation), sans sanction ni verdict ; observe-until: "2026-12-31" jusqu'à une date
+# "@remote" dans brand ou mods ajoute les signatures téléchargées (voir signatures:)
 # Teste tes règles avec /cdetect test <brand> [mods...]
 rules:
   - name: "cheat-clients"
-    brand: ["meteor", "wurst", "cheat", "liquidbounce", "impact", "aristois", "future", "inertia", "sigma"]
+    brand: ["meteor", "wurst", "cheat", "liquidbounce", "impact", "aristois", "future", "inertia", "sigma", "@remote"]
     verdict: cheat
     punish: true
     reason: "Client de triche"
   - name: "cheat-mods"
-    mods: ["wurst", "meteor", "liquidbounce", "thunderhack", "aristois", "bleachhack", "coffee client", "lumina", "killaura", "xray", "chestesp", "trouser streak", "glazed", "ui utils"]
+    mods: ["wurst", "meteor", "liquidbounce", "thunderhack", "aristois", "bleachhack", "coffee client", "lumina", "killaura", "xray", "chestesp", "trouser streak", "glazed", "ui utils", "@remote"]
     verdict: cheat
     punish: true
     reason: "Mod interdit"
@@ -451,19 +505,23 @@ rules:
     brand: ["regex:^(vanilla|minecraft)$"]
     channels-any: ["*"]
     verdict: suspect
+    score: 5
     reason: "Faux brand vanilla"
   # Brands envoyés en dur par des clients de triche pour imiter Lunar
   - name: "liquidbounce-spoof"
     brand: ["regex:^lunarclient:v2\\.21\\.33-2612$"]
     verdict: suspect
+    score: 5
     reason: "Faux Lunar (LiquidBounce)"
   - name: "thunderhack-spoof"
     brand: ["regex:^lunarclient:1\\.20\\.(4|1)$"]
     verdict: suspect
+    score: 5
     reason: "Faux Lunar (ThunderHack)"
   - name: "cheatbreaker-spoof"
     brand: ["regex:^CB$"]
     verdict: suspect
+    score: 5
     reason: "Faux CheatBreaker"
   # Un brand Lunar/Feather sans ses canaux (désactivées : à tester avant, risque de faux positifs)
   - name: "fake-lunar"
@@ -482,25 +540,30 @@ rules:
     brand: ["geyser"]
     bedrock: false
     verdict: suspect
+    score: 5
     reason: "Faux joueur Geyser"
   - name: "blank-brand"
     brand: ["regex:^$"]
     verdict: suspect
+    score: 3
     reason: "Brand vide"
   - name: "vanilla-variant"
     brand: ["vanilla"]
     brand-not: ["regex:^vanilla$"]
     verdict: suspect
+    score: 3
     reason: "Variante bizarre de vanilla"
   # Mods faits pour cacher les autres mods
   - name: "hider-mods"
     mods: ["opsec", "exploitpreventer", "noexploit"]
     verdict: suspect
+    score: 5
     reason: "Mod masqueur"
   # Client qui bloque la sonde par panneau (seulement si la sonde est activée)
   - name: "probe-protected"
     probe: protected
     verdict: protected
+    score: 4
     alert: false
     reason: "Bloque la sonde par panneau"
 

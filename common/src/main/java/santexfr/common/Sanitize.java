@@ -1,11 +1,16 @@
 package santexfr.common;
 
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Nettoyage des textes envoyés par le client (brand, canaux), qui ne doivent jamais être pris pour argent comptant. */
 public final class Sanitize{
+    private static final Pattern CHANNEL=Pattern.compile("[A-Za-z0-9_.\\-]+([:|][A-Za-z0-9_.\\-/|]+)?");
+
     private Sanitize(){}
 
     /**
@@ -44,6 +49,20 @@ public final class Sanitize{
     /** Échappe un texte du joueur avant de l'insérer dans un message MiniMessage (pas de balises injectées). */
     public static @NotNull String forMiniMessage(@NotNull String value){
         return value.replace("\\","\\\\").replace("<","\\<");
+    }
+
+    /**
+     * Espace de noms d'un canal déclaré par le client ("fabric:registry/sync" -> "fabric", "WDL|INIT" -> "wdl"),
+     * ou null si le nom est invalide (vide, trop long, caractères interdits) : un nom forgé ne doit pas compter comme un mod.
+     */
+    public static @Nullable String channelNamespace(@Nullable String channel){
+        if(channel==null)return null;
+        final String c=channel.trim();
+        if(c.isEmpty()||c.length()>128||!CHANNEL.matcher(c).matches())return null;
+        int end=c.indexOf(':');
+        if(end<0)end=c.indexOf('|');
+        final String ns=(end<0?c:c.substring(0,end)).toLowerCase(Locale.ROOT);
+        return ns.isEmpty()?null:ns;
     }
 
     /** Empêche un texte du joueur de mentionner tout le monde sur Discord (@everyone, @here, <@id>). */

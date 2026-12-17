@@ -29,6 +29,13 @@
 - **🏷️ Readable Mod Names:** Known legit mods are shown by name (Simple Voice Chat, Xaero's Minimap, Replay Mod...) instead of technical channel names.
 - **🆕 Unknown Client Alerts:** The staff is warned the first time a client never seen on the server shows up (often a new cheat client).
 - **🧪 Rule Tester:** `/cdetect test <brand> [mods...]` shows what your blacklist would do, without waiting for a player.
+- **❓ Why Was This Player Flagged:** `/cdetect why <player>` shows the brand, channels, mods, probe result, verdict, risk score and every rule triggered this session.
+- **🎯 Risk Score:** Small signals add up (`score: 5` on a rule); past the threshold the player becomes SUSPECT, even when no single rule was sure enough.
+- **🔭 Rule Observation Mode:** `observe: true` (or `observe-until: "2026-12-31"`) on a rule: it alerts the staff without punishing, so you can check for false positives before enabling kicks.
+- **📡 Remote Signatures:** New cheat clients, mods and probe keys downloaded from GitHub every 12 hours (rules containing `"@remote"`), without waiting for a plugin update. Keywords only, legit clients can never be targeted.
+- **🪄 Automatic Probe on Suspicious Channels:** A vanilla brand with mod channels, or a channel rule that makes a player suspect, starts the sign probe on that player only.
+- **🗓️ Discord Summary:** Daily or weekly embed: players, top clients, detections per rule, new mods seen.
+- **🖥️ Web Dashboard:** Read-only page (token protected, localhost by default): online players with verdict and score, recent detections, client distribution, player profiles.
 - **🔁 Repeat Offenders:** A player kicked X times in Y minutes (rejoining in a loop) automatically gets a harsher punishment.
 - **📈 Graduated Punishments:** Warning, then kick, then ban: every strike is counted and has its own actions.
 - **👀 Observe Mode & Grace Delay:** Test your blacklist without punishing anyone, and give players a few seconds (on-screen title) before a kick or ban.
@@ -149,6 +156,17 @@ rules:
 
 Other conditions: `brand-not` (whitelist), `no-channels`, `mods` (detected mods), `probe` (`detected`, `protected`, `clean`), `bedrock`. Test your rules with `/cdetect test <brand> [mods...]`. Configs from 1.4.0 are converted automatically (backup in `config.pre-rules.yml`).
 
+Extra options on any rule:
+- `score: 5`: risk points. When a player's total reaches `risk.threshold` (10 by default), they get `risk.verdict` (SUSPECT), and the blacklist actions too with `risk.punish: true`.
+- `observe: true` or `observe-until: "2026-12-31"`: the rule only alerts (with an `[Observation]` tag), without verdict, punishment or score, until that date.
+- `"@remote"` in `brand` or `mods`: adds the signatures downloaded from [`signatures.txt`](signatures.txt) (`signatures:` section). Only keywords are accepted, never regexes, and a keyword that would match a legit client (vanilla, fabric, lunar, feather...) is refused.
+
+`/cdetect why <player>` explains a verdict: brand, channels, mods, probe, score, rules triggered (with `[observation]`, `[punishment]`, `[+points]`) and rules that match now without having fired.
+
+### 🗓️ Discord summary & 🖥️ web dashboard
+- `webhooks.summary`: daily or weekly embed on your webhook (players and top clients from the history, detections per rule, new mods). Counters are kept in `summary-data.properties`.
+- `dashboard`: read-only web page. Enable it, then open `http://127.0.0.1:8765/?token=...` (token in `dashboard-token.txt`, created on first start, or `dashboard.token`). It listens on `127.0.0.1` by default: to reach it from outside, put an HTTPS reverse proxy in front of it rather than exposing the port. Works on Paper, Fabric, Velocity and BungeeCord.
+
 ---
 
 ## 🧵 Fabric (server mod)
@@ -194,9 +212,10 @@ History (MySQL, shareable with your Paper servers), graduated punishments, `look
 | `/cdetect strikes <player> [reset]` | Shows or clears the strikes of a player | `clientdetector.admin` |
 | `/cdetect probe <player>` | Runs the sign probe on a player and shows the result | `clientdetector.admin` |
 | `/cdetect test <brand> [mods...]` | Shows which rules a client would trigger, without punishing anyone | `clientdetector.admin` |
+| `/cdetect why <player>` | Why a player was flagged: brand, channels, mods, probe, verdict, risk score, rules triggered | `clientdetector.admin` |
 | `/cdetect history <player>` | Shows the client history of a player | `clientdetector.admin` |
 | `/cdetect gui` | Opens the interactive clients menu | `clientdetector.admin` |
-| `/cdetect stats [duration]` | Client distribution, sorted. With a duration (`30m`, `24h`, `7d`, `2w`), uses the history | `clientdetector.admin` |
+| `/cdetect stats [duration]` | Client distribution, sorted. With a duration (`30m`, `24h`, `7d`, `2w`, `1y`), uses the history | `clientdetector.admin` |
 | `/cdetect export <history\|stats> [duration]` | CSV export to `plugins/ClientDetectorExtra/exports/` | `clientdetector.admin` |
 | `/cdetect alerts` | Toggles your own alerts | `clientdetector.admin` |
 | `/cdetect dump` | Generates a `pastes.dev` report of the current stats | `clientdetector.admin` |
@@ -324,6 +343,9 @@ detection:
     recheck-minutes: 0
     # If the client doesn't reply or doesn't translate the control key, probe again before marking it PROTECTED
     double-check: true
+    # Probe started automatically when a player's channels look wrong (vanilla brand with mod channels,
+    # or a channel rule that makes them suspect), even if the probe is not enabled for everyone (enabled: false)
+    on-suspicious-channels: true
     # Runs a probe when an anticheat flags the player (events are found automatically if they exist)
     on-anticheat-flag:
       enabled: true
@@ -389,6 +411,11 @@ webhooks:
   mention-on:
     - "blacklist"
     - "unknown"
+  # Summary posted to the webhook: players and clients (needs history), detections per rule, new mods
+  summary:
+    enabled: false
+    interval: daily # daily or weekly
+    hour: 9 # Hour it is sent (server time)
   embed:
     enabled: true # Embeds (colors, avatar, fields) instead of plain text
     avatar-url: "https://mc-heads.net/avatar/%player%/64" # Leave empty to hide the avatar
@@ -406,6 +433,30 @@ webhooks:
       blacklist: ["player", "reason", "strike", "mods"]
       unknown: ["player", "client", "mods"]
 
+# Risk score: each rule can add points (score: 5). At the threshold, the player gets the chosen verdict,
+# even if no single rule was sure enough to punish them.
+risk:
+  enabled: true
+  threshold: 10
+  verdict: suspect
+  punish: false # true: apply the blacklist actions when the threshold is reached
+
+# Cheat signatures downloaded from GitHub (new clients, mods, probe keys), without waiting for an update.
+# They are added to the rules that contain "@remote". Keywords only, never a legit client.
+signatures:
+  enabled: true
+  url: "https://raw.githubusercontent.com/SanTexFR/ClientDetectorExtra/main/signatures.txt"
+  refresh-hours: 12
+
+# Read-only web dashboard: online players, detections, clients, player profile.
+# Token: dashboard-token.txt (created on first start) or "token" below. Open http://127.0.0.1:8765/?token=YOUR_TOKEN
+# Keep bind on 127.0.0.1 and use an HTTPS reverse proxy to reach it from outside.
+dashboard:
+  enabled: false
+  bind: "127.0.0.1"
+  port: 8765
+  token: ""
+
 # Detection rules: each rule has conditions (all must be true) and a consequence.
 # Available conditions (all optional):
 #   brand: ["keyword", "regex:^exact$"]   the brand contains a keyword, or matches the regex
@@ -420,15 +471,18 @@ webhooks:
 #   punish: true   applies the blacklist actions (actions, graduated punishments, repeat offenders)
 #   alert: true    alerts the staff (when punish is false; with punish, the NOTIFY action alerts)
 #   reason: "text shown in alerts and the verdict"
+#   score: 5       risk points added to the player (see risk:)
+#   observe: true  alert only (observation mention), no punishment or verdict; observe-until: "2026-12-31" until a date
+# "@remote" in brand or mods adds the downloaded signatures (see signatures:)
 # Test your rules with /cdetect test <brand> [mods...]
 rules:
   - name: "cheat-clients"
-    brand: ["meteor", "wurst", "cheat", "liquidbounce", "impact", "aristois", "future", "inertia", "sigma"]
+    brand: ["meteor", "wurst", "cheat", "liquidbounce", "impact", "aristois", "future", "inertia", "sigma", "@remote"]
     verdict: cheat
     punish: true
     reason: "Cheat client"
   - name: "cheat-mods"
-    mods: ["wurst", "meteor", "liquidbounce", "thunderhack", "aristois", "bleachhack", "coffee client", "lumina", "killaura", "xray", "chestesp", "trouser streak", "glazed", "ui utils"]
+    mods: ["wurst", "meteor", "liquidbounce", "thunderhack", "aristois", "bleachhack", "coffee client", "lumina", "killaura", "xray", "chestesp", "trouser streak", "glazed", "ui utils", "@remote"]
     verdict: cheat
     punish: true
     reason: "Forbidden mod"
@@ -444,19 +498,23 @@ rules:
     brand: ["regex:^(vanilla|minecraft)$"]
     channels-any: ["*"]
     verdict: suspect
+    score: 5
     reason: "Fake vanilla brand"
   # Hard-coded brands sent by cheat clients to imitate Lunar
   - name: "liquidbounce-spoof"
     brand: ["regex:^lunarclient:v2\\.21\\.33-2612$"]
     verdict: suspect
+    score: 5
     reason: "Fake Lunar (LiquidBounce)"
   - name: "thunderhack-spoof"
     brand: ["regex:^lunarclient:1\\.20\\.(4|1)$"]
     verdict: suspect
+    score: 5
     reason: "Fake Lunar (ThunderHack)"
   - name: "cheatbreaker-spoof"
     brand: ["regex:^CB$"]
     verdict: suspect
+    score: 5
     reason: "Fake CheatBreaker"
   # A Lunar/Feather brand without its channels (disabled: test first, risk of false positives)
   - name: "fake-lunar"
@@ -475,25 +533,30 @@ rules:
     brand: ["geyser"]
     bedrock: false
     verdict: suspect
+    score: 5
     reason: "Fake Geyser player"
   - name: "blank-brand"
     brand: ["regex:^$"]
     verdict: suspect
+    score: 3
     reason: "Empty brand"
   - name: "vanilla-variant"
     brand: ["vanilla"]
     brand-not: ["regex:^vanilla$"]
     verdict: suspect
+    score: 3
     reason: "Odd vanilla variant"
   # Mods made to hide other mods
   - name: "hider-mods"
     mods: ["opsec", "exploitpreventer", "noexploit"]
     verdict: suspect
+    score: 5
     reason: "Hider mod"
   # Client blocking the sign probe (only when the probe is enabled)
   - name: "probe-protected"
     probe: protected
     verdict: protected
+    score: 4
     alert: false
     reason: "Blocks the sign probe"
 

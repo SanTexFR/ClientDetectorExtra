@@ -1,5 +1,7 @@
 package santexfr;
 
+import santexfr.common.Detections;
+import santexfr.common.Signatures;
 import santexfr.common.VerdictStore;
 import santexfr.common.Sanitize;
 import santexfr.common.Settings;
@@ -7,6 +9,7 @@ import santexfr.common.rules.Rule;
 import santexfr.common.rules.RuleContext;
 import santexfr.common.rules.RuleEngine;
 import santexfr.internal.ModChannelListener;
+import santexfr.internal.SignProbe;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
@@ -84,7 +87,8 @@ public class DetectorManager implements Listener{
                 if (!p.isOnline()) return;
                 ModChannelListener.syncListeningChannels(p);
                 ModChannelListener.analyze(p);
-                evaluateRules(instance, p, RuleEngine.Phase.MODS);
+                final List<RuleEngine.Match> found = evaluateRules(instance, p, RuleEngine.Phase.MODS);
+                maybeProbe(instance, p, found);
             }, 80L);
 
             ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
@@ -157,27 +161,62 @@ public class DetectorManager implements Listener{
                 ModChannelListener.getMods(p), probeResults.get(p.getUniqueId()));
     }
 
-    /** Évalue les règles disponibles à cette étape et applique leurs conséquences. */
-    public static void evaluateRules(ClientDetectorExtra instance, Player p, RuleEngine.Phase phase) {
-        if (p.hasPermission("clientdetector.bypass.blacklist")) return;
+    /**
+     * Évalue les règles disponibles à cette étape et applique leurs conséquences (code commun).
+     * @return les règles qui viennent de se déclencher
+     */
+    public static List<RuleEngine.Match> evaluateRules(ClientDetectorExtra instance, Player p, RuleEngine.Phase phase) {
+        if (p.hasPermission("clientdetector.bypass.blacklist")) return List.of();
         final Settings st = instance.getSettings();
-        for (RuleEngine.Match match : RuleEngine.evaluate(p.getUniqueId(), st.rules, context(p), phase)) {
-            final Rule rule = match.rule();
-            instance.debug("Règle \"" + rule.name + "\" déclenchée pour " + p.getName() + " : " + match.detail());
-            if (rule.verdict != VerdictStore.Level.CLEAN) Verdicts.flag(p, rule.verdict, rule.reason + " (" + match.detail() + ")");
-
-            final String template = instance.getRawMessage("alert-rule")
-                    .replace("%rule%", rule.name).replace("%reason%", rule.reason);
-            if (rule.punish && st.blacklistEnabled) {
-                punish(instance, p, match.detail(), template);
-            } else if (rule.alert) {
-                instance.broadcastAdmins(instance.getPrefix() + template
-                        .replace("%player%", p.getName()).replace("%brand%", match.detail()));
+        final List<RuleEngine.Match> matches = RuleEngine.evaluate(p.getUniqueId(), st.rules, context(p), phase);
+        Detections.apply(p.getUniqueId(), p.getName(), matches, new Detections.Sink() {
+            @Override
+            public void flag(@NotNull VerdictStore.Level level, @NotNull String reason) {
+                Verdicts.flag(p, level, reason);
             }
-        }
+
+            @Override
+            public void punish(@NotNull String detail, @NotNull String template) {
+                DetectorManager.punish(instance, p, detail, template);
+            }
+
+            @Override
+            public void alert(@NotNull String template, @NotNull String detail) {
+                instance.broadcastAdmins(instance.getPrefix() + template.replace("%player%", p.getName()).replace("%brand%", detail));
+            }
+
+            @Override
+            public @NotNull String raw(@NotNull String key) {
+                return instance.getRawMessage(key);
+            }
+        });
+        return matches;
     }
 
-    /** Gère le mode observation et les sanctions graduées, puis exécute les actions. */
+    /**
+     * Sonde automatique quand les canaux rendent le joueur douteux : brand vanilla avec des canaux,
+     * ou règle de canaux qui le rend suspect. Sans effet si la sonde tourne déjà à chaque connexion.
+     */
+    private static void maybeProbe(ClientDetectorExtra instance, Player p, List<RuleEngine.Match> found) {
+        final Settings st = instance.getSettings();
+        final SignProbe probe = SignProbe.get();
+        if (!st.probeOnSuspiciousChannels || st.signProbeEnabled || probe == null || Signatures.probeKeys(st).isEmpty()) return;
+        if (p.hasPermission("clientdetector.bypass.probe") || probe.isRunning(p.getUniqueId())) return;
+        if (!RuleEngine.suspiciousChannels(context(p), found)) return;
+        instance.debug("Sonde automatique pour " + p.getName() + " (canaux suspects)");
+        probe.start(p, null, false);
+    }
+
+    /** Oublie les joueurs partis sans PlayerQuitEvent. */
+    public static void sweep(Set<UUID> online) {
+        playerToBrand.keySet().retainAll(online);
+        probeResults.keySet().retainAll(online);
+        punishedThisSession.retainAll(online);
+        recentKicks.keySet().retainAll(online);
+        for (Set<Player> players : clientCache.values()) players.removeIf(pl -> !online.contains(pl.getUniqueId()));
+        clientCache.values().removeIf(Set::isEmpty);
+    }
+
     /** Joueurs déjà sanctionnés pendant cette session : une 2e règle ne compte pas un 2e kick ou une 2e infraction. */
     private static final Set<UUID> punishedThisSession = ConcurrentHashMap.newKeySet();
 

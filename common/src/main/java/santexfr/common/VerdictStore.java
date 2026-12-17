@@ -41,4 +41,8 @@ public final class VerdictStore{
     public static void clear(@NotNull UUID player){
         states.remove(player);
     }
+
+    public static void retain(@NotNull Set<UUID> online){
+        states.keySet().retainAll(online);
+    }
 }

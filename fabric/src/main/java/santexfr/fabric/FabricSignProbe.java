@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import santexfr.common.Settings;
+import santexfr.common.Signatures;
 import santexfr.fabric.compat.SignCompat;
 import santexfr.common.VerdictStore;
 import santexfr.common.rules.Rule;
@@ -27,7 +28,8 @@ public final class FabricSignProbe{
     private static final String CANARY="key.jump";
     private static final String KEYBIND_PREFIX="keybind:";
 
-    private record Pending(@NotNull BlockPos pos,@NotNull String nonce,@NotNull List<String> keys){}
+    /** Panneau en attente de réponse ; le monde sert à ne pas « restaurer » un bloc d'un autre monde. */
+    private record Pending(@NotNull BlockPos pos,@NotNull ServerLevel level,@NotNull String nonce,@NotNull List<String> keys){}
 
     private static final class Run{
         final Deque<List<String>> queue=new ArrayDeque<>();
@@ -54,7 +56,7 @@ public final class FabricSignProbe{
     static void onJoin(@NotNull ServerPlayer p){
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
         final Settings st=plugin.settings();
-        if(!st.signProbeEnabled||st.signProbeKeys.isEmpty())return;
+        if(!st.signProbeEnabled||Signatures.probeKeys(st).isEmpty())return;
         if(FabricPermissions.has(p,"clientdetector.bypass.probe",false))return;
         final UUID id=p.getUUID();
         plugin.runLater(()->{
@@ -76,6 +78,14 @@ public final class FabricSignProbe{
         },periodMs);
     }
 
+    static void sweep(@NotNull Set<UUID> online){
+        sessions.keySet().retainAll(online);
+        secondPassPending.retainAll(online);
+        pending.keySet().retainAll(online);
+        runs.keySet().retainAll(online);
+        lastProbe.keySet().retainAll(online);
+    }
+
     static void onQuit(@NotNull UUID id){
         sessions.remove(id);
         secondPassPending.remove(id);
@@ -84,10 +94,15 @@ public final class FabricSignProbe{
         lastProbe.remove(id);
     }
 
+    /** Une sonde (ou sa 2e passe) est en cours pour ce joueur. */
+    static boolean isRunning(@NotNull UUID player){
+        return runs.containsKey(player)||secondPassPending.contains(player);
+    }
+
     /** Lance une sonde complète (sur le thread du serveur). */
     static void start(@NotNull ServerPlayer p,@Nullable CommandSourceStack requester,boolean secondPass){
         if(runs.containsKey(p.getUUID())||(!secondPass&&secondPassPending.contains(p.getUUID())))return;
-        final List<String> keys=new ArrayList<>(ClientDetectorFabric.get().settings().signProbeKeys.keySet());
+        final List<String> keys=new ArrayList<>(Signatures.probeKeys(ClientDetectorFabric.get().settings()).keySet());
         if(keys.isEmpty())return;
         final Run run=new Run(requester,secondPass);
         for(int i=0;i<keys.size();i+=KEYS_PER_SIGN)run.queue.add(keys.subList(i,Math.min(i+KEYS_PER_SIGN,keys.size())));
@@ -118,7 +133,7 @@ public final class FabricSignProbe{
         while(lines.size()<3)lines.add(Component.empty());
         lines.add(Component.literal(nonce));
 
-        pending.put(p.getUUID(),new Pending(pos,nonce,keys));
+        pending.put(p.getUUID(),new Pending(pos,level,nonce,keys));
         plugin.debug("Sonde panneau pour "+p.getPlainTextName()+" : "+keys);
         SignCompat.openFakeSign(p,pos,lines);
         //Fermer l'écran fait renvoyer le texte du panneau par le client
@@ -136,7 +151,7 @@ public final class FabricSignProbe{
             run.protectedClient=true;
             final ServerPlayer target=FabricDetector.player(id);
             if(target==null)return;
-            restore(target,signPos);
+            restore(target,signPos,level);
             plugin.debug("Sonde panneau : pas de réponse de "+target.getPlainTextName());
             next(target);
         },5000L);
@@ -173,7 +188,7 @@ public final class FabricSignProbe{
                 final String key=probe.keys().get(i);
                 final String reply=lines.get(i+1).trim();
                 if(!reply.isEmpty()&&!reply.equals(rawKey(key))){
-                    run.detected.add(plugin.settings().signProbeKeys.getOrDefault(key,rawKey(key)));
+                    run.detected.add(Signatures.probeKeys(plugin.settings()).getOrDefault(key,rawKey(key)));
                     plugin.debug("Sonde panneau : "+p.getPlainTextName()+" a répondu \""+reply+"\" pour "+key);
                 }
             }
@@ -182,7 +197,7 @@ public final class FabricSignProbe{
         plugin.runSync(()->{
             final ServerPlayer target=FabricDetector.player(id);
             if(target==null)return;
-            restore(target,probe.pos());
+            restore(target,probe.pos(),probe.level());
             next(target);
         });
         return true;
@@ -221,8 +236,10 @@ public final class FabricSignProbe{
         if(run.requester!=null)run.requester.sendSystemMessage(m.get("probe-result-clean",true,"%player%",p.getPlainTextName()));
     }
 
-    /** Remet le vrai bloc côté client. */
-    private static void restore(@NotNull ServerPlayer p,@NotNull BlockPos pos){
-        p.connection.send(new ClientboundBlockUpdatePacket(p.level(),pos));
+    /** Remet le vrai bloc côté client, seulement s'il est toujours dans le monde du panneau. */
+    private static void restore(@NotNull ServerPlayer p,@NotNull BlockPos pos,@NotNull ServerLevel level){
+        //Changement de dimension : le client a déjà oublié le faux panneau, et ce bloc-là appartient à un autre monde
+        if(p.level()!=level)return;
+        p.connection.send(new ClientboundBlockUpdatePacket(level,pos));
     }
 }

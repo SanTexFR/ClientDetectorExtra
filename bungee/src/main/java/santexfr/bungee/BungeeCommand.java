@@ -1,7 +1,6 @@
 package santexfr.bungee;
 
 import net.md_5.bungee.api.CommandSender;
-import net.md_5.bungee.api.chat.BaseComponent;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Command;
 import net.md_5.bungee.api.plugin.TabExecutor;
@@ -9,6 +8,7 @@ import org.jetbrains.annotations.NotNull;
 import santexfr.common.HistoryManager;
 import santexfr.common.HistoryService;
 import santexfr.common.HistoryViews;
+import santexfr.common.WhyView;
 import santexfr.common.Settings;
 import santexfr.common.VerdictStore;
 import santexfr.common.rules.RuleContext;
@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** /cdetectb (alias /cdetectv) : mêmes sous-commandes que sur Velocity. */
 public final class BungeeCommand extends Command implements TabExecutor{
-    private static final List<String> SUBS=List.of("info","lookup","list","mods","history","strikes","stats","export","test","alerts","reload");
+    private static final List<String> SUBS=List.of("info","lookup","list","mods","history","strikes","stats","export","test","why","alerts","reload");
     private static final Set<UUID> alertsOff=ConcurrentHashMap.newKeySet();
 
     private final ClientDetectorBungee plugin;
@@ -87,6 +87,16 @@ public final class BungeeCommand extends Command implements TabExecutor{
             case "history","lookup","strikes","stats","export"->{
                 if(historyCommand(s,sub,args))return;
             }
+            case "why"->{
+                if(args.length<2)break;
+                final ProxiedPlayer target=plugin.getProxy().getPlayer(args[1]);
+                if(target==null){
+                    s.sendMessage(m.get("player-not-found",true));
+                    return;
+                }
+                send(s,WhyView.why(m,target.getUniqueId(),target.getName(),plugin.detector().context(target)));
+                return;
+            }
             case "test"->{
                 if(args.length<2)break;
                 test(s,args);
@@ -111,7 +121,7 @@ public final class BungeeCommand extends Command implements TabExecutor{
         }
         s.sendMessage(m.format("<#55ffff>--- ClientDetectorExtra (BungeeCord) ---"));
         for(final String line:List.of("info <player>","lookup <player>","list <client>","mods <player>","history <player>",
-                "strikes <player> [reset]","stats [duration]","export <history|stats> [duration]","test <brand> [mods...]","alerts","reload"))
+                "strikes <player> [reset]","stats [duration]","export <history|stats> [duration]","test <brand> [mods...]","why <player>","alerts","reload"))
             s.sendMessage(m.format("<#ffffff>/cdetectb "+line.replace("<","\\<")));
     }
 
@@ -197,7 +207,7 @@ public final class BungeeCommand extends Command implements TabExecutor{
             final String prefix=args.length==0?"":args[0].toLowerCase(Locale.ROOT);
             return SUBS.stream().filter(x->x.startsWith(prefix)).toList();
         }
-        if(args.length==2&&List.of("info","mods","lookup","history","strikes").contains(args[0].toLowerCase(Locale.ROOT))){
+        if(args.length==2&&List.of("info","mods","lookup","history","strikes","why").contains(args[0].toLowerCase(Locale.ROOT))){
             final String prefix=args[1].toLowerCase(Locale.ROOT);
             return plugin.getProxy().getPlayers().stream().map(ProxiedPlayer::getName).filter(n->n.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
         }

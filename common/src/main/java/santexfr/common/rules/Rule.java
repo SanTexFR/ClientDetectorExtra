@@ -2,8 +2,11 @@ package santexfr.common.rules;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import santexfr.common.Signatures;
 import santexfr.common.VerdictStore;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -25,7 +28,11 @@ import java.util.regex.PatternSyntaxException;
  *   punish: true                         # applique les actions de la blacklist
  *   alert: true                          # prévient le staff
  *   reason: "Client de triche"
+ *   score: 5                             # points de risque ajoutés au joueur (voir risk: dans la config)
+ *   observe: true                        # alerte seulement, sans sanction ni verdict partagé
+ *   observe-until: "2026-12-31"          # idem jusqu'à cette date incluse, puis la règle sanctionne
  * </pre>
+ * "@remote" dans brand ou mods ajoute les signatures téléchargées ({@link Signatures}).
  */
 public final class Rule{
     public enum Probe{DETECTED,PROTECTED,CLEAN}
@@ -45,6 +52,11 @@ public final class Rule{
     public final boolean punish;
     public final boolean alert;
     public final String reason;
+    public final int score;
+    private final boolean observe;
+    private final @Nullable LocalDate observeUntil;
+    /** "@remote" présent dans brand / mods : les signatures téléchargées s'ajoutent aux mots-clés. */
+    private final boolean brandRemote,modsRemote;
 
     private final List<Matcher> brandMatchers;
     private final List<Matcher> brandNotMatchers;
@@ -60,13 +72,17 @@ public final class Rule{
     private Rule(@NotNull Map<?,?> map){
         name=str(map.get("name"),"rule");
         enabled=bool(map.get("enabled"),true);
-        brand=list(map.get("brand"));
+        final List<String> rawBrand=list(map.get("brand"));
+        brandRemote=rawBrand.stream().anyMatch(Rule::isRemoteToken);
+        brand=rawBrand.stream().filter(b->!isRemoteToken(b)).toList();
         brandNot=list(map.get("brand-not"));
         channelsAny=lower(list(map.get("channels-any")));
         channelsAll=lower(list(map.get("channels-all")));
         channelsNone=lower(list(map.get("channels-none")));
         noChannels=map.containsKey("no-channels")?bool(map.get("no-channels"),false):null;
-        mods=lower(list(map.get("mods")));
+        final List<String> rawMods=lower(list(map.get("mods")));
+        modsRemote=rawMods.stream().anyMatch(Rule::isRemoteToken);
+        mods=rawMods.stream().filter(m->!isRemoteToken(m)).toList();
         probe=enumValue(Probe.class,map.get("probe"));
         bedrock=map.containsKey("bedrock")?bool(map.get("bedrock"),false):null;
         final VerdictStore.Level level=enumValue(VerdictStore.Level.class,map.get("verdict"));
@@ -74,6 +90,14 @@ public final class Rule{
         punish=bool(map.get("punish"),false);
         alert=bool(map.get("alert"),true);
         reason=str(map.get("reason"),name);
+        score=Math.max(0,Math.min(1000,integer(map.get("score"))));
+        observe=bool(map.get("observe"),false);
+        final Object until=map.get("observe-until");
+        try{
+            observeUntil=until==null||String.valueOf(until).isBlank()?null:LocalDate.parse(String.valueOf(until).trim());
+        }catch(DateTimeParseException e){
+            throw new IllegalArgumentException("date observe-until invalide dans la règle "+name);
+        }
 
         brandMatchers=matchers(brand);
         brandNotMatchers=matchers(brandNot);
@@ -97,7 +121,19 @@ public final class Rule{
 
     /** La règle a besoin de connaître les canaux/mods du joueur. */
     public boolean needsMods(){
-        return !channelsAny.isEmpty()||!channelsAll.isEmpty()||!channelsNone.isEmpty()||noChannels!=null||!mods.isEmpty();
+        return !channelsAny.isEmpty()||!channelsAll.isEmpty()||!channelsNone.isEmpty()||noChannels!=null||hasModsCondition();
+    }
+
+    /**
+     * Mode observation : la règle prévient le staff (avec la mention observation) mais ne sanctionne pas.
+     * Sert à tester une nouvelle règle avant de la laisser kicker.
+     */
+    public boolean observing(){
+        return observe||(observeUntil!=null&&!LocalDate.now().isAfter(observeUntil));
+    }
+
+    private boolean hasModsCondition(){
+        return !mods.isEmpty()||modsRemote;
     }
 
     /** La règle a besoin du résultat de la sonde par panneau. */
@@ -111,7 +147,8 @@ public final class Rule{
      */
     public @Nullable String match(@NotNull RuleContext ctx){
         final String b=ctx.brand().trim();
-        if(!brandMatchers.isEmpty()&&brandMatchers.stream().noneMatch(m->m.matches(b)))return null;
+        if((!brandMatchers.isEmpty()||brandRemote)&&brandMatchers.stream().noneMatch(m->m.matches(b))
+                &&!(brandRemote&&containsAny(b,Signatures.brands())))return null;
         if(brandNotMatchers.stream().anyMatch(m->m.matches(b)))return null;
         if(bedrock!=null&&bedrock!=ctx.bedrock())return null;
 
@@ -123,11 +160,12 @@ public final class Rule{
 
         if(probe!=null&&probe!=ctx.probe())return null;
 
-        if(!mods.isEmpty()){
+        if(hasModsCondition()){
+            final List<String> remote=modsRemote?Signatures.mods():List.of();
             final List<String> found=new ArrayList<>();
             for(final String mod:ctx.mods()){
                 final String lower=mod.toLowerCase();
-                if(mods.stream().anyMatch(lower::contains))found.add(mod);
+                if(mods.stream().anyMatch(lower::contains)||remote.stream().anyMatch(lower::contains))found.add(mod);
             }
             if(found.isEmpty())return null;
             return String.join(", ",found);
@@ -138,6 +176,17 @@ public final class Rule{
             return b+" + "+String.join(", ",found);
         }
         return b.isEmpty()?"(empty brand)":b;
+    }
+
+    private static boolean isRemoteToken(@NotNull String value){
+        return value.equalsIgnoreCase("@remote");
+    }
+
+    /** La valeur contient un des mots-clés (déjà en minuscules). */
+    private static boolean containsAny(@NotNull String value,@NotNull List<String> keywords){
+        final String lower=value.toLowerCase(Locale.ROOT);
+        for(final String k:keywords)if(!k.isEmpty()&&lower.contains(k))return true;
+        return false;
     }
 
     private static boolean anyMatch(@NotNull Pattern glob,@NotNull Set<String> values){
@@ -189,6 +238,15 @@ public final class Rule{
 
     private static String str(@Nullable Object o,String def){
         return o==null?def:String.valueOf(o);
+    }
+
+    private static int integer(@Nullable Object o){
+        if(o instanceof Number n)return n.intValue();
+        try{
+            return o==null?0:Integer.parseInt(String.valueOf(o).trim());
+        }catch(NumberFormatException e){
+            return 0;
+        }
     }
 
     private static boolean bool(@Nullable Object o,boolean def){

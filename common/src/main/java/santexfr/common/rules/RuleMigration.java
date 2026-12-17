@@ -85,7 +85,25 @@ public final class RuleMigration{
         rules.removeIf(r->r.containsKey("brand")&&((List<?>)r.get("brand")).isEmpty()
                 ||r.containsKey("brand-not")&&((List<?>)r.get("brand-not")).isEmpty()&&!r.containsKey("brand")
                 ||r.containsKey("mods")&&((List<?>)r.get("mods")).isEmpty());
+        //Nouveautés 1.5.0 : signatures téléchargées sur les listes de triche, points de risque sur les règles incertaines
+        for(final Map<String,Object> r:rules){
+            final String name=String.valueOf(r.get("name"));
+            if(name.equals("cheat-clients"))addRemote(r,"brand");
+            if(name.equals("cheat-mods"))addRemote(r,"mods");
+            final int score=switch(name){
+                case "blank-brand","vanilla-variant"->3;
+                case "probe-protected"->4;
+                case "fake-vanilla","fake-geyser","hider-mods"->5;
+                default->name.startsWith("spoof-")||name.startsWith("fake-")?5:0;
+            };
+            if(score>0)r.put("score",score);
+        }
         return rules;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void addRemote(@NotNull Map<String,Object> rule,@NotNull String key){
+        if(rule.get(key) instanceof List<?> list)((List<Object>)list).add("@remote");
     }
 
     private static @NotNull Map<String,Object> rule(String name,boolean enabled,String condition,List<String> values,String verdict,boolean punish,String reason){

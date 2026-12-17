@@ -7,6 +7,7 @@ import org.jetbrains.annotations.NotNull;
 import santexfr.common.HistoryManager;
 import santexfr.common.HistoryService;
 import santexfr.common.HistoryViews;
+import santexfr.common.WhyView;
 import santexfr.common.Settings;
 import santexfr.common.VerdictStore;
 import santexfr.common.rules.RuleContext;
@@ -17,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** /cdetectv : info, list, mods, test, alerts, reload (sur le proxy). */
 public final class VelocityCommand implements SimpleCommand{
-    private static final List<String> SUBS=List.of("info","lookup","list","mods","history","strikes","stats","export","test","alerts","reload");
+    private static final List<String> SUBS=List.of("info","lookup","list","mods","history","strikes","stats","export","test","why","alerts","reload");
     private static final Set<UUID> alertsOff=ConcurrentHashMap.newKeySet();
 
     private final ClientDetectorVelocity plugin;
@@ -88,6 +89,17 @@ public final class VelocityCommand implements SimpleCommand{
             case "history","lookup","strikes","stats","export"->{
                 if(historyCommand(s,sub,args))return;
             }
+            case "why"->{
+                if(args.length<2)break;
+                final Optional<Player> target=plugin.proxy().getPlayer(args[1]);
+                if(target.isEmpty()){
+                    s.sendMessage(m.get("player-not-found",true));
+                    return;
+                }
+                final Player p=target.get();
+                send(s,WhyView.why(m,p.getUniqueId(),p.getUsername(),plugin.detector().context(p)));
+                return;
+            }
             case "test"->{
                 if(args.length<2)break;
                 test(s,args);
@@ -112,7 +124,7 @@ public final class VelocityCommand implements SimpleCommand{
         }
         s.sendMessage(m.format("<#55ffff>--- ClientDetectorExtra (Velocity) ---"));
         for(final String line:List.of("info <player>","lookup <player>","list <client>","mods <player>","history <player>",
-                "strikes <player> [reset]","stats [duration]","export <history|stats> [duration]","test <brand> [mods...]","alerts","reload"))
+                "strikes <player> [reset]","stats [duration]","export <history|stats> [duration]","test <brand> [mods...]","why <player>","alerts","reload"))
             s.sendMessage(m.format("<#ffffff>/cdetectv "+line.replace("<","\\<")));
     }
 
@@ -197,7 +209,7 @@ public final class VelocityCommand implements SimpleCommand{
             final String prefix=args.length==0?"":args[0].toLowerCase(Locale.ROOT);
             return SUBS.stream().filter(x->x.startsWith(prefix)).toList();
         }
-        if(args.length==2&&List.of("info","mods","lookup","history","strikes").contains(args[0].toLowerCase(Locale.ROOT))){
+        if(args.length==2&&List.of("info","mods","lookup","history","strikes","why").contains(args[0].toLowerCase(Locale.ROOT))){
             final String prefix=args[1].toLowerCase(Locale.ROOT);
             return plugin.proxy().getAllPlayers().stream().map(Player::getUsername).filter(n->n.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
         }

@@ -49,6 +49,10 @@ public final class Punisher{
         punished.remove(player);
     }
 
+    public static void retain(@NotNull Set<UUID> online){
+        punished.retainAll(online);
+    }
+
     /**
      * @param alertTemplate message d'alerte MiniMessage avec %player% et %brand% (le détail)
      */

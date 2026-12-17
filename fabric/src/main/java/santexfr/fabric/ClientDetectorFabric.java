@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.yaml.snakeyaml.Yaml;
+import santexfr.common.CommonServices;
 import santexfr.common.HistoryService;
 import santexfr.common.Platform;
 import santexfr.common.Settings;
@@ -25,12 +26,17 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.ExecutionException;
 import java.util.logging.Logger;
 
 /**
@@ -81,6 +87,7 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
         ServerLifecycleEvents.SERVER_STARTED.register(s->server=s);
         ServerLifecycleEvents.SERVER_STOPPED.register(s->{
             server=null;
+            CommonServices.stop();
             HistoryService.stop();
         });
         if(config().getBoolean("check-for-update",true))scheduler.scheduleAtFixedRate(()->asyncPool.execute(this::checkUpdate),10,6*3600,TimeUnit.SECONDS);
@@ -138,6 +145,7 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
         settings=new Settings(new YamlConfigSource(rawConfig));
         messages.load(new YamlConfigSource(rawConfig).getString("language","fr"));
         HistoryService.start();
+        CommonServices.start();
     }
 
     void copyResource(@NotNull String resource,@NotNull File target)throws IOException{
@@ -200,6 +208,36 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
     @Override
     public void runAsync(@NotNull Runnable task){
         asyncPool.execute(task);
+    }
+
+    /** Lu sur le thread du serveur (la liste des joueurs n'est pas faite pour être lue ailleurs), 2 s au plus. */
+    @Override
+    public @NotNull List<PlayerInfo> onlinePlayers(){
+        final MinecraftServer s=server;
+        if(s==null)return List.of();
+        try{
+            return s.submit(()->{
+                final List<PlayerInfo> list=new ArrayList<>();
+                for(final ServerPlayer p:s.getPlayerList().getPlayers())
+                    list.add(new PlayerInfo(p.getUUID(),p.getPlainTextName(),FabricDetector.brand(p),FabricDetector.isBedrock(p),"local"));
+                return list;
+            }).get(2,TimeUnit.SECONDS);
+        }catch(InterruptedException e){
+            Thread.currentThread().interrupt();
+            return List.of();
+        }catch(ExecutionException|TimeoutException e){
+            return List.of();
+        }
+    }
+
+    @Override
+    public void sweep(@NotNull Set<UUID> online){
+        FabricDetector.sweep(online);
+    }
+
+    @Override
+    public @NotNull String plainMessage(@NotNull String key){
+        return messages.plain(key);
     }
 
     @Override

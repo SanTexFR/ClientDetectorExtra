@@ -1,8 +1,12 @@
 package santexfr.common;
 
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.logging.Logger;
 
 /**
@@ -23,6 +27,27 @@ public interface Platform{
 
     /** Nom simplifié d'un brand ("lunarclient:v2.1" -> "Lunar Client"), selon les alias de la config. */
     @NotNull String baseBrand(@NotNull String rawBrand);
+
+    /** Un joueur connecté, vu par le code commun (tableau de bord, nettoyage des sessions). */
+    record PlayerInfo(@NotNull UUID id,@NotNull String name,@NotNull String brand,boolean bedrock,@NotNull String server){}
+
+    /** Joueurs connectés ; appelable hors du thread principal. */
+    default @NotNull List<PlayerInfo> onlinePlayers(){
+        return List.of();
+    }
+
+    /** Oublie les données de session des joueurs qui ne sont plus connectés (ex : déconnexion pendant la configuration). */
+    default void sweep(@NotNull Set<UUID> online){}
+
+    /** Historique actif, ou null s'il est désactivé ou pas encore connecté. */
+    default @Nullable HistoryManager history(){
+        return HistoryService.get();
+    }
+
+    /** Message de langue en texte brut, sans couleurs (webhooks Discord). */
+    default @NotNull String plainMessage(@NotNull String key){
+        return key;
+    }
 
     /** Log détaillé, seulement si "debug: true". */
     default void debug(@NotNull String message){

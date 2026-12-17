@@ -92,13 +92,37 @@ public final class FabricDetector{
         plugin.runLater(()->{
             final ServerPlayer still=player(id);
             if(still==null)return;
-            evaluate(still,RuleEngine.Phase.MODS);
+            final List<RuleEngine.Match> found=evaluate(still,RuleEngine.Phase.MODS);
+            maybeProbe(still,found);
             if(plugin.settings().alertUnknownNamespaces){
                 final List<String> fresh=KnownNamespaces.register(namespaces.getOrDefault(id,Set.of()));
                 if(!fresh.isEmpty())broadcast(plugin.messages().get("alert-unknown-namespace",true,"%player%",still.getPlainTextName(),"%mods%",String.join(", ",fresh)));
             }
             joinWebhook(still,brand(still));
         },MODS_DELAY_MS);
+    }
+
+    /**
+     * Sonde automatique quand les canaux rendent le joueur douteux : brand vanilla avec des canaux,
+     * ou règle de canaux qui le rend suspect. Sans effet si la sonde tourne déjà à chaque connexion.
+     */
+    private static void maybeProbe(@NotNull ServerPlayer p,@NotNull List<RuleEngine.Match> found){
+        final Settings st=ClientDetectorFabric.get().settings();
+        if(!st.probeOnSuspiciousChannels||st.signProbeEnabled||Signatures.probeKeys(st).isEmpty())return;
+        if(FabricPermissions.has(p,"clientdetector.bypass.probe",false)||FabricSignProbe.isRunning(p.getUUID()))return;
+        if(!RuleEngine.suspiciousChannels(context(p),found))return;
+        ClientDetectorFabric.get().debug("Sonde automatique pour "+p.getPlainTextName()+" (canaux suspects)");
+        FabricSignProbe.start(p,null,false);
+    }
+
+    /** Oublie les joueurs partis sans déconnexion vue (ex : pendant la configuration). */
+    static void sweep(@NotNull Set<UUID> keep){
+        online.retainAll(keep);
+        brands.keySet().retainAll(keep);
+        namespaces.keySet().retainAll(keep);
+        probeMods.keySet().retainAll(keep);
+        probeResults.keySet().retainAll(keep);
+        FabricSignProbe.sweep(keep);
     }
 
     private static void onQuit(@NotNull UUID id){
@@ -137,22 +161,33 @@ public final class FabricDetector{
         return new RuleContext(brand(p),isBedrock(p),ruleNamespaces(p.getUUID()),mods(p),probeResults.get(p.getUUID()));
     }
 
-    static void evaluate(@NotNull ServerPlayer p,@NotNull RuleEngine.Phase phase){
+    static List<RuleEngine.Match> evaluate(@NotNull ServerPlayer p,@NotNull RuleEngine.Phase phase){
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
-        if(FabricPermissions.has(p,"clientdetector.bypass.blacklist",false))return;
+        if(FabricPermissions.has(p,"clientdetector.bypass.blacklist",false))return List.of();
         final Settings st=plugin.settings();
-        for(final RuleEngine.Match match:RuleEngine.evaluate(p.getUUID(),st.rules,context(p),phase)){
-            final Rule rule=match.rule();
-            plugin.debug("Règle \""+rule.name+"\" déclenchée pour "+p.getPlainTextName()+" : "+match.detail());
-            if(rule.verdict!=VerdictStore.Level.CLEAN)VerdictStore.flag(p.getUUID(),rule.verdict,rule.reason+" ("+match.detail()+")");
-
-            final String template=plugin.messages().raw("alert-rule").replace("%rule%",rule.name).replace("%reason%",rule.reason);
-            if(rule.punish&&st.blacklistEnabled){
-                punish(p,match.detail(),template);
-            }else if(rule.alert){
-                broadcast(plugin.messages().format(plugin.messages().raw("prefix")+template,"%player%",p.getPlainTextName(),"%brand%",match.detail()));
+        final List<RuleEngine.Match> matches=RuleEngine.evaluate(p.getUUID(),st.rules,context(p),phase);
+        Detections.apply(p.getUUID(),p.getPlainTextName(),matches,new Detections.Sink(){
+            @Override
+            public void flag(@NotNull VerdictStore.Level level,@NotNull String reason){
+                VerdictStore.flag(p.getUUID(),level,reason);
             }
-        }
+
+            @Override
+            public void punish(@NotNull String detail,@NotNull String template){
+                FabricDetector.punish(p,detail,template);
+            }
+
+            @Override
+            public void alert(@NotNull String template,@NotNull String detail){
+                broadcast(plugin.messages().format(plugin.messages().raw("prefix")+template,"%player%",p.getPlainTextName(),"%brand%",detail));
+            }
+
+            @Override
+            public @NotNull String raw(@NotNull String key){
+                return plugin.messages().raw(key);
+            }
+        });
+        return matches;
     }
 
     //SANCTIONS

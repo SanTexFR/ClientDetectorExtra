@@ -10,6 +10,7 @@ import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
 import santexfr.common.ProxyProtocol;
+import santexfr.common.Sanitize;
 import santexfr.events.PlayerModsDetectEvent;
 
 import java.io.File;
@@ -29,11 +30,10 @@ public class ModChannelListener implements Listener{
     public void onRegister(PlayerRegisterChannelEvent e){
         if(!ClientDetectorExtra.getInstance().getSettings().modsEnabled)return;
         final String channel=e.getChannel();
-        final int idx=channel.indexOf(':');
-        final String namespace=(idx>0?channel.substring(0,idx):channel).toLowerCase();
+        final String namespace=Sanitize.channelNamespace(channel);
         final Player p=e.getPlayer();
         ClientDetectorExtra.getInstance().debug("Canal enregistré par "+p.getName()+" : "+channel);
-        if(ProxyProtocol.isInternalNamespace(namespace))return;
+        if(namespace==null||ProxyProtocol.isInternalNamespace(namespace))return;
         mods.computeIfAbsent(p.getUniqueId(),k->ConcurrentHashMap.newKeySet()).add(namespace);
 
         //Premier canal de la session : on laisse le client finir d'enregistrer ses canaux, puis on analyse
@@ -56,6 +56,13 @@ public class ModChannelListener implements Listener{
         checkUnknownNamespaces(p);
     }
 
+    /** Oublie les joueurs partis sans PlayerQuitEvent. */
+    public static void sweep(@NotNull Set<UUID> online){
+        mods.keySet().retainAll(online);
+        scheduled.retainAll(online);
+        analyzed.retainAll(online);
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent e){
         mods.remove(e.getPlayer().getUniqueId());
@@ -71,9 +78,8 @@ public class ModChannelListener implements Listener{
         if(!ClientDetectorExtra.getInstance().getSettings().modsEnabled)return;
         final Set<String> set=mods.computeIfAbsent(p.getUniqueId(),k->ConcurrentHashMap.newKeySet());
         for(final String channel:p.getListeningPluginChannels()){
-            final int idx=channel.indexOf(':');
-            final String ns=(idx>0?channel.substring(0,idx):channel).toLowerCase();
-            if(!ProxyProtocol.isInternalNamespace(ns)&&set.add(ns))ClientDetectorExtra.getInstance().debug("Canal connu pour "+p.getName()+" : "+channel);
+            final String ns=Sanitize.channelNamespace(channel);
+            if(ns!=null&&!ProxyProtocol.isInternalNamespace(ns)&&set.add(ns))ClientDetectorExtra.getInstance().debug("Canal connu pour "+p.getName()+" : "+channel);
         }
     }
 
