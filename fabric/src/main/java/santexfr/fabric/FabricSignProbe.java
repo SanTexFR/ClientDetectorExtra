@@ -1,0 +1,232 @@
+package santexfr.fabric;
+
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
+import net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.entity.SignTextSlot;
+import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import santexfr.common.Settings;
+import santexfr.common.VerdictStore;
+import santexfr.common.rules.Rule;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Sonde par panneau sur Fabric : on envoie au client un panneau qui n'existe pas côté serveur, contenant une clé
+ * de contrôle (key.jump) et des clés de traduction de mods, on ouvre puis ferme l'éditeur. Le client renvoie le
+ * texte affiché : une clé traduite = mod installé ; clé de contrôle non traduite = client protégé.
+ */
+public final class FabricSignProbe{
+    private static final int KEYS_PER_SIGN=2;
+    private static final String CANARY="key.jump";
+    private static final String KEYBIND_PREFIX="keybind:";
+
+    private record Pending(@NotNull BlockPos pos,@NotNull String nonce,@NotNull List<String> keys){}
+
+    private static final class Run{
+        final Deque<List<String>> queue=new ArrayDeque<>();
+        final Set<String> detected=new LinkedHashSet<>();
+        final @Nullable CommandSourceStack requester;
+        final boolean secondPass;
+        boolean protectedClient;
+
+        Run(@Nullable CommandSourceStack requester,boolean secondPass){
+            this.requester=requester;
+            this.secondPass=secondPass;
+        }
+    }
+
+    private static final Map<UUID,Pending> pending=new ConcurrentHashMap<>();
+    private static final Map<UUID,Run> runs=new ConcurrentHashMap<>();
+    private static final Map<UUID,Long> lastProbe=new ConcurrentHashMap<>();
+
+    private FabricSignProbe(){}
+
+    /** À la connexion : première sonde, puis re-vérifications si configurées. */
+    static void onJoin(@NotNull ServerPlayer p){
+        final ClientDetectorFabric plugin=ClientDetectorFabric.get();
+        final Settings st=plugin.settings();
+        if(!st.signProbeEnabled||st.signProbeKeys.isEmpty())return;
+        if(FabricPermissions.has(p,"clientdetector.bypass.probe",false))return;
+        final UUID id=p.getUUID();
+        plugin.runLater(()->{
+            final ServerPlayer still=FabricDetector.player(id);
+            if(still!=null)start(still,null,false);
+        },Math.max(1,st.signProbeDelaySeconds)*1000L);
+        if(st.signProbeRecheckMinutes>0)scheduleRecheck(id,st.signProbeRecheckMinutes*60_000L);
+    }
+
+    private static void scheduleRecheck(@NotNull UUID id,long periodMs){
+        ClientDetectorFabric.get().runLater(()->{
+            final ServerPlayer p=FabricDetector.player(id);
+            if(p==null)return;
+            if(ClientDetectorFabric.get().settings().signProbeEnabled)start(p,null,false);
+            scheduleRecheck(id,periodMs);
+        },periodMs);
+    }
+
+    static void onQuit(@NotNull UUID id){
+        pending.remove(id);
+        runs.remove(id);
+        lastProbe.remove(id);
+    }
+
+    /** Lance une sonde complète (sur le thread du serveur). */
+    static void start(@NotNull ServerPlayer p,@Nullable CommandSourceStack requester,boolean secondPass){
+        if(runs.containsKey(p.getUUID()))return;
+        final List<String> keys=new ArrayList<>(ClientDetectorFabric.get().settings().signProbeKeys.keySet());
+        if(keys.isEmpty())return;
+        final Run run=new Run(requester,secondPass);
+        for(int i=0;i<keys.size();i+=KEYS_PER_SIGN)run.queue.add(keys.subList(i,Math.min(i+KEYS_PER_SIGN,keys.size())));
+        runs.put(p.getUUID(),run);
+        lastProbe.put(p.getUUID(),System.currentTimeMillis());
+        next(p);
+    }
+
+    private static void next(@NotNull ServerPlayer p){
+        final Run run=runs.get(p.getUUID());
+        if(run==null)return;
+        if(run.queue.isEmpty()){
+            finish(p,run);
+            return;
+        }
+        final List<String> keys=run.queue.poll();
+        final ClientDetectorFabric plugin=ClientDetectorFabric.get();
+        final ServerLevel level=p.level();
+
+        //Panneau invisible quelques blocs sous le joueur (dans les limites du monde)
+        BlockPos pos=p.blockPosition().below(5);
+        if(pos.getY()<level.getMinY())pos=new BlockPos(pos.getX(),level.getMinY(),pos.getZ());
+
+        final String nonce=Integer.toHexString(new Random().nextInt(0x7fffffff));
+        final List<Component> lines=new ArrayList<>();
+        lines.add(Component.translatable(CANARY));
+        for(final String key:keys)lines.add(component(key));
+        while(lines.size()<3)lines.add(Component.empty());
+        lines.add(Component.literal(nonce));
+
+        final BlockState state=Blocks.OAK_SIGN.defaultBlockState();
+        final SignBlockEntity sign=new SignBlockEntity(pos,state);
+        sign.setLevel(level);
+        sign.setText(new SignText(lines,lines,DyeColor.BLACK,false),SignTextSlot.FRONT);
+
+        pending.put(p.getUUID(),new Pending(pos,nonce,keys));
+        plugin.debug("Sonde panneau pour "+p.getPlainTextName()+" : "+keys);
+        p.connection.send(new ClientboundBlockUpdatePacket(pos,state));
+        p.connection.send(ClientboundBlockEntityDataPacket.create(sign));
+        p.connection.send(new ClientboundOpenSignEditorPacket(pos,SignTextSlot.FRONT));
+        //Fermer l'écran fait renvoyer le texte du panneau par le client
+        final UUID id=p.getUUID();
+        final BlockPos signPos=pos;
+        plugin.runLater(()->{
+            final ServerPlayer still=FabricDetector.player(id);
+            if(still!=null)still.connection.send(new ClientboundContainerClosePacket(0));
+        },50L);
+        //Pas de réponse : client qui bloque la technique
+        plugin.runLater(()->{
+            final Pending still=pending.get(id);
+            if(still==null||!still.nonce().equals(nonce))return;
+            pending.remove(id);
+            run.protectedClient=true;
+            final ServerPlayer target=FabricDetector.player(id);
+            if(target==null)return;
+            restore(target,signPos);
+            plugin.debug("Sonde panneau : pas de réponse de "+target.getPlainTextName());
+            next(target);
+        },5000L);
+    }
+
+    private static @NotNull Component component(@NotNull String key){
+        return key.startsWith(KEYBIND_PREFIX)?Component.keybind(key.substring(KEYBIND_PREFIX.length())):Component.translatable(key);
+    }
+
+    private static @NotNull String rawKey(@NotNull String key){
+        return key.startsWith(KEYBIND_PREFIX)?key.substring(KEYBIND_PREFIX.length()):key;
+    }
+
+    /**
+     * Appelé par le mixin (thread réseau) quand le client renvoie un panneau.
+     * @return true si c'était notre sonde (le paquet est alors ignoré par le serveur)
+     */
+    public static boolean onSignUpdate(@NotNull ServerPlayer p,@NotNull BlockPos pos,@NotNull List<String> lines){
+        final Pending probe=pending.get(p.getUUID());
+        if(probe==null||!probe.pos().equals(pos))return false;
+        if(lines.size()<4||!lines.get(3).trim().equals(probe.nonce()))return true;
+        pending.remove(p.getUUID());
+        final Run run=runs.get(p.getUUID());
+        if(run==null)return true;
+
+        final ClientDetectorFabric plugin=ClientDetectorFabric.get();
+        final String canary=lines.get(0).trim();
+        if(canary.isEmpty()||canary.equals(CANARY)){
+            run.protectedClient=true;
+            plugin.debug("Sonde panneau : "+p.getPlainTextName()+" n'a pas traduit la clé de contrôle (client protégé)");
+        }else{
+            for(int i=0;i<probe.keys().size();i++){
+                final String key=probe.keys().get(i);
+                final String reply=lines.get(i+1).trim();
+                if(!reply.isEmpty()&&!reply.equals(rawKey(key))){
+                    run.detected.add(plugin.settings().signProbeKeys.get(key));
+                    plugin.debug("Sonde panneau : "+p.getPlainTextName()+" a répondu \""+reply+"\" pour "+key);
+                }
+            }
+        }
+        final UUID id=p.getUUID();
+        plugin.runSync(()->{
+            final ServerPlayer target=FabricDetector.player(id);
+            if(target==null)return;
+            restore(target,probe.pos());
+            next(target);
+        });
+        return true;
+    }
+
+    private static void finish(@NotNull ServerPlayer p,@NotNull Run run){
+        runs.remove(p.getUUID());
+        final ClientDetectorFabric plugin=ClientDetectorFabric.get();
+        final FabricMessages m=plugin.messages();
+        if(!run.detected.isEmpty()){
+            final List<String> mods=new ArrayList<>(run.detected);
+            FabricDetector.addDetected(p.getUUID(),mods);
+            FabricDetector.broadcast(m.get("alert-sign-probe",true,"%player%",p.getPlainTextName(),"%mods%",String.join(", ",mods)));
+            FabricDetector.onProbeResult(p,Rule.Probe.DETECTED);
+            if(run.requester!=null)run.requester.sendSystemMessage(m.get("probe-result-detected",true,"%player%",p.getPlainTextName(),"%mods%",String.join(", ",mods)));
+            return;
+        }
+        if(run.protectedClient){
+            if(!run.secondPass&&plugin.settings().signProbeDoubleCheck){
+                final UUID id=p.getUUID();
+                plugin.runLater(()->{
+                    final ServerPlayer still=FabricDetector.player(id);
+                    if(still!=null)start(still,run.requester,true);
+                },2000L);
+                return;
+            }
+            VerdictStore.flag(p.getUUID(),VerdictStore.Level.PROTECTED,"sign probe blocked");
+            FabricDetector.broadcast(m.get("alert-probe-protected",true,"%player%",p.getPlainTextName()));
+            FabricDetector.onProbeResult(p,Rule.Probe.PROTECTED);
+            if(run.requester!=null)run.requester.sendSystemMessage(m.get("probe-result-protected",true,"%player%",p.getPlainTextName()));
+            return;
+        }
+        FabricDetector.onProbeResult(p,Rule.Probe.CLEAN);
+        if(run.requester!=null)run.requester.sendSystemMessage(m.get("probe-result-clean",true,"%player%",p.getPlainTextName()));
+    }
+
+    /** Remet le vrai bloc côté client. */
+    private static void restore(@NotNull ServerPlayer p,@NotNull BlockPos pos){
+        p.connection.send(new ClientboundBlockUpdatePacket(p.level(),pos));
+    }
+}

@@ -16,6 +16,7 @@ subprojects {
         maven("https://repo.codemc.io/repository/maven-public/")
         maven("https://repo.extendedclip.com/releases/")
         maven("https://maven.fabricmc.net/")
+        maven("https://maven.nucleoid.xyz/")
     }
 
     tasks.withType<JavaCompile> {

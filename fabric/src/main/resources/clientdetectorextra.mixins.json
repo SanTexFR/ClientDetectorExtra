@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "santexfr.fabric.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["ServerCommonPacketListenerMixin"],
+  "mixins": ["ServerCommonPacketListenerMixin", "ServerGamePacketListenerMixin"],
   "injectors": {
     "defaultRequire": 1
   }

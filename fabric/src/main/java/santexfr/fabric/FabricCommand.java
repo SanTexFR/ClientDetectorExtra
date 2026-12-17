@@ -46,6 +46,17 @@ final class FabricCommand{
                 .then(Commands.literal("test").then(Commands.argument("args",StringArgumentType.greedyString())
                         .executes(ctx->test(ctx,plugin))))
                 .then(Commands.literal("alerts").executes(ctx->alerts(ctx,plugin)))
+                .then(Commands.literal("gui").executes(ctx->{
+                    final ServerPlayer p=ctx.getSource().getPlayer();
+                    if(p==null){
+                        ctx.getSource().sendSystemMessage(plugin.messages().get("player-only",true));
+                        return 0;
+                    }
+                    FabricMenu.openMain(p,0);
+                    return 1;
+                }))
+                .then(Commands.literal("probe").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
+                        .executes(ctx->probe(ctx,plugin))))
                 .then(Commands.literal("history").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
                         .executes(ctx->history(ctx,plugin,"history",StringArgumentType.getString(ctx,"player"),""))))
                 .then(Commands.literal("lookup").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
@@ -71,7 +82,7 @@ final class FabricCommand{
     private static int help(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){
         final FabricMessages m=plugin.messages();
         ctx.getSource().sendSystemMessage(m.format("<#55ffff>--- ClientDetectorExtra (Fabric) ---"));
-        for(final String line:List.of("info <player>","lookup <player>","list <client>","mods <player>","history <player>",
+        for(final String line:List.of("gui","probe <player>","info <player>","lookup <player>","list <client>","mods <player>","history <player>",
                 "strikes <player> [reset]","stats [duration]","export <history|stats> [duration]","test <brand> [mods...]","alerts","reload"))
             ctx.getSource().sendSystemMessage(m.format("<#ffffff>/cdetect "+line.replace("<","\\<")));
         return 1;
@@ -185,6 +196,22 @@ final class FabricCommand{
 
     private static void send(CommandSourceStack source,ClientDetectorFabric plugin,List<HistoryViews.Line> lines){
         for(final HistoryViews.Line line:lines)source.sendSystemMessage(plugin.messages().format(line.raw(),line.placeholders()));
+    }
+
+    private static int probe(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){
+        final FabricMessages m=plugin.messages();
+        if(plugin.settings().signProbeKeys.isEmpty()){
+            ctx.getSource().sendSystemMessage(m.get("probe-unavailable",true));
+            return 0;
+        }
+        final ServerPlayer p=ctx.getSource().getServer().getPlayerList().getPlayerByName(StringArgumentType.getString(ctx,"player"));
+        if(p==null){
+            ctx.getSource().sendSystemMessage(m.get("player-not-found",true));
+            return 0;
+        }
+        ctx.getSource().sendSystemMessage(m.get("probe-started",true,"%player%",p.getPlainTextName()));
+        FabricSignProbe.start(p,ctx.getSource(),false);
+        return 1;
     }
 
     private static int alerts(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){

@@ -46,6 +46,49 @@ brand-aliases:
   meteor: "Meteor Client"
 
 detection:
+  # EXPÉRIMENTAL - Sonde par panneau : envoie un panneau invisible avec des clés de traduction de mods,
+  # et regarde si le client les traduit (= mod installé). Détecte des clients sans canal ni brand (Meteor, LiquidBounce...).
+  # Ne marche que pour les mods qui ont un fichier de langue, et certains clients bloquent la technique.
+  # Ferme l'écran ouvert du joueur au moment de la sonde. Permission pour l'éviter : clientdetector.bypass.probe
+  sign-probe:
+    enabled: false
+    delay-seconds: 5
+    # Relance la sonde toutes les X minutes (0 = seulement à la connexion). Certains joueurs injectent leur cheat plus tard
+    recheck-minutes: 0
+    # Si le client ne répond pas ou ne traduit pas la clé de contrôle, on refait une sonde avant de le marquer PROTÉGÉ
+    double-check: true
+    # "clé.de.traduction=Nom du mod", ou "keybind:clé=Nom" pour les mods détectés par leur touche (Freecam, Wurst...)
+    # Les noms détectés sont comparés à blacklist.restricted-mods
+    keys:
+      - "key.meteor-client.open-gui=Meteor Client"
+      - "key.category.meteor-client.meteor-client=Meteor Client"
+      - "item.meteorplus.logo=Meteor+"
+      - "modmenu.descriptionTranslation.meteorist=Meteorist"
+      - "liquidbounce.module.killaura.name=LiquidBounce"
+      - "descriptions.combat.aura=ThunderHack"
+      - "keybind:key.wurst.zoom=Wurst"
+      - "bleachhack.module.killaura=BleachHack"
+      - "emc.module.killaura.name=Aristois"
+      - "coffee.module.killaura.name=Coffee Client"
+      - "addon.trouser-streak.name=Trouser Streak"
+      - "addon.glazed.name=Glazed"
+      - "key.ui-utils.restore_screen=Ui Utils"
+      - "keybind:key.lumina.open_click_gui=Lumina"
+      - "keybind:key.killaura=KillAura"
+      - "keybind:key.freecam.toggle=Freecam"
+      - "keybind:xray.config.toggle=XRay"
+      - "xray.mod_name=XRay"
+      - "keybind:key.xtoxray.toggle=XRay"
+      - "keybind:key.chestesp.toggle=ChestESP"
+      - "cracker.already=SeedCrackerX"
+      - "settings.antiXrayMode=SeedCrackerX"
+      - "key.wdl.startStop=World Downloader"
+      - "swd.screen.config.title=World Downloader"
+      - "keybind:key.autofish.open_gui=AutoFish"
+      - "autoclicker-fabric.hud.holding=AutoClicker"
+      - "keybind:key.auto-clicker_.toggle=AutoClicker"
+      - "key.antiafk.toggle=AntiAFK"
+      - "baritone.setting.allowBreak=Baritone"
   # Noms lisibles des mods légitimes connus ("namespace=Nom")
   known-mods:
     - "lunar=Lunar Client"

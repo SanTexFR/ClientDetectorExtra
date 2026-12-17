@@ -19,5 +19,9 @@
     "minecraft": "${minecraft}",
     "fabric-api": "*",
     "java": ">=25"
+  },
+  "suggests": {
+    "placeholder-api": "*",
+    "fabric-permissions-api-v0": "*"
   }
 }

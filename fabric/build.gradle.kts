@@ -39,6 +39,8 @@ dependencies {
         exclude(group = "com.google.code.gson")
     }
     compileOnly("org.jetbrains:annotations:26.0.2")
+    // Text Placeholder API : optionnel, utilisé seulement s'il est installé
+    compileOnly("eu.pb4:placeholder-api:3.2.0+26.3")
 }
 
 tasks.processResources {

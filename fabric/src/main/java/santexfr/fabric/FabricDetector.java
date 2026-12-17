@@ -31,6 +31,9 @@ public final class FabricDetector{
     private static final Map<UUID,String> brands=new ConcurrentHashMap<>();
     private static final Map<UUID,Set<String>> namespaces=new ConcurrentHashMap<>();
     private static final Set<UUID> online=ConcurrentHashMap.newKeySet();
+    /** Mods détectés par la sonde par panneau. */
+    private static final Map<UUID,Set<String>> probeMods=new ConcurrentHashMap<>();
+    private static final Map<UUID,Rule.Probe> probeResults=new ConcurrentHashMap<>();
 
     private FabricDetector(){}
 
@@ -81,6 +84,7 @@ public final class FabricDetector{
                 "%is_bedrock%",plugin.messages().plain(isBedrock(p)?"bool-yes":"bool-no")));
         evaluate(p,RuleEngine.Phase.JOIN);
         recordJoin(p,brand);
+        FabricSignProbe.onJoin(p);
         plugin.runLater(()->{
             final ServerPlayer still=player(id);
             if(still==null)return;
@@ -95,15 +99,29 @@ public final class FabricDetector{
         namespaces.remove(id);
         VerdictStore.clear(id);
         RuleEngine.clear(id);
+        probeMods.remove(id);
+        probeResults.remove(id);
+        FabricSignProbe.onQuit(id);
+    }
+
+    /** Mods détectés par la sonde, ajoutés à la liste du joueur. */
+    static void addDetected(@NotNull UUID id,@NotNull List<String> mods){
+        probeMods.computeIfAbsent(id,k->ConcurrentHashMap.newKeySet()).addAll(mods);
+    }
+
+    /** Résultat de la sonde : enregistré pour les règles "probe:", puis réévaluation. */
+    static void onProbeResult(@NotNull ServerPlayer p,@NotNull Rule.Probe result){
+        probeResults.put(p.getUUID(),result);
+        evaluate(p,RuleEngine.Phase.PROBE);
     }
 
     //RÈGLES
 
     public static @NotNull RuleContext context(@NotNull ServerPlayer p){
-        return new RuleContext(brand(p),isBedrock(p),Set.copyOf(namespaces.getOrDefault(p.getUUID(),Set.of())),mods(p),null);
+        return new RuleContext(brand(p),isBedrock(p),Set.copyOf(namespaces.getOrDefault(p.getUUID(),Set.of())),mods(p),probeResults.get(p.getUUID()));
     }
 
-    private static void evaluate(@NotNull ServerPlayer p,@NotNull RuleEngine.Phase phase){
+    static void evaluate(@NotNull ServerPlayer p,@NotNull RuleEngine.Phase phase){
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
         if(FabricPermissions.has(p,"clientdetector.bypass.blacklist",false))return;
         final Settings st=plugin.settings();
@@ -319,6 +337,7 @@ public final class FabricDetector{
         final Set<String> ignored=new HashSet<>(ClientDetectorFabric.get().config().getStringList("mods.ignored"));
         final List<String> list=new ArrayList<>();
         for(final String ns:namespaces.getOrDefault(p.getUUID(),Set.of()))if(!ignored.contains(ns))list.add(ns);
+        for(final String mod:probeMods.getOrDefault(p.getUUID(),Set.of()))if(!list.contains(mod))list.add(mod);
         Collections.sort(list);
         return list;
     }

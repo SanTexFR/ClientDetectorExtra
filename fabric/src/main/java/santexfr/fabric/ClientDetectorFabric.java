@@ -61,6 +61,11 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
 
         PayloadTypeRegistry.clientboundPlay().register(ProxyPayload.TYPE,ProxyPayload.CODEC);
         FabricDetector.register(this);
+        //Classe chargée seulement si Text Placeholder API est installé
+        if(FabricLoader.getInstance().isModLoaded("placeholder-api")){
+            FabricPlaceholders.register();
+            logger.info("Text Placeholder API détecté, placeholders enregistrés.");
+        }
         CommandRegistrationCallback.EVENT.register((dispatcher,context,selection)->FabricCommand.register(dispatcher,this));
         ServerLifecycleEvents.SERVER_STARTED.register(s->server=s);
         ServerLifecycleEvents.SERVER_STOPPED.register(s->{
