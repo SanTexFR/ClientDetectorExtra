@@ -32,7 +32,7 @@ public final class BanHandler{
     public static void ban(@NotNull Player p,@NotNull String actionValue){
         final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
         final Settings st=inst.getSettings();
-        if(resolvePlugin(st).equals("proxy")){
+        if(resolvePlugin(st).equals("proxy")&&p.isOnline()){
             inst.debug("Ban de "+p.getName()+" relayé au proxy : "+actionValue);
             ProxyBridge.requestBan(p,actionValue);
             return;
@@ -42,7 +42,9 @@ public final class BanHandler{
             final long ms=dr[0].isEmpty()?0:BanCommands.parseMillis(dr[0]);
             final Instant expires=ms>0?Instant.now().plusMillis(ms):null;
             inst.debug("Ban vanilla de "+p.getName()+" ("+(expires==null?"permanent":dr[0])+") : "+dr[1]);
-            ClientDetectorExtra.getServerImplementation().entity(p).run(()->p.ban(dr[1].isEmpty()?null:dr[1],expires,"ClientDetectorExtra",true));
+            //Joueur déconnecté pendant le délai de grâce : on bannit son compte quand même
+            if(p.isOnline())ClientDetectorExtra.getServerImplementation().entity(p).run(()->p.ban(dr[1].isEmpty()?null:dr[1],expires,"ClientDetectorExtra",true));
+            else ClientDetectorExtra.getServerImplementation().global().run(()->Bukkit.getOfflinePlayer(p.getUniqueId()).ban(dr[1].isEmpty()?null:dr[1],expires,"ClientDetectorExtra"));
             return;
         }
         final String cmd=buildCommand(p.getName(),actionValue);

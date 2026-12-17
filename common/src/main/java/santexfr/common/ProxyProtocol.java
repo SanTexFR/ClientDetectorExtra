@@ -11,6 +11,16 @@ import java.io.*;
  */
 public final class ProxyProtocol{
     public static final String CHANNEL="clientdetector:main";
+    /** Espace de noms du canal du plugin : déclaré par le proxy pour chaque joueur, ce n'est jamais un mod. */
+    public static final String NAMESPACE="clientdetector";
+
+    /**
+     * true pour les canaux qui ne viennent pas d'un mod du joueur : Minecraft lui-même, notre propre canal, et ceux
+     * que les proxys déclarent pour chaque joueur (bungeecord:main, velocity:*).
+     */
+    public static boolean isInternalNamespace(String namespace){
+        return namespace.equals("minecraft")||namespace.equals(NAMESPACE)||namespace.equals("bungeecord")||namespace.equals("velocity");
+    }
     /** Serveur -> proxy : appliquer un ban (valeur "7d:raison"). */
     public static final String BAN="BAN";
     /** Serveur -> proxy : alerte staff à diffuser sur tout le réseau (valeur : texte au format JSON Minecraft). */

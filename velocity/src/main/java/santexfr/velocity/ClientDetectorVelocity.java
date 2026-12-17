@@ -43,6 +43,11 @@ import java.util.logging.Logger;
         url="https://github.com/SanTexFR/ClientDetectorExtra")
 public final class ClientDetectorVelocity implements Platform{
     public static final MinecraftChannelIdentifier CHANNEL=MinecraftChannelIdentifier.from(ProxyProtocol.CHANNEL);
+    /**
+     * Enregistré pour que Velocity nous transmette (PluginMessageEvent) les canaux déclarés pendant la phase de
+     * configuration, où il ne déclenche pas PlayerChannelRegisterEvent. Le message est toujours relayé au serveur.
+     */
+    public static final MinecraftChannelIdentifier REGISTER=MinecraftChannelIdentifier.forDefaultNamespace("register");
 
     private final ProxyServer proxy;
     private final Path dataDirectory;
@@ -71,7 +76,7 @@ public final class ClientDetectorVelocity implements Platform{
         Platform.set(this);
         reload();
 
-        proxy.getChannelRegistrar().register(CHANNEL);
+        proxy.getChannelRegistrar().register(CHANNEL,REGISTER);
         detector=new VelocityDetector(this);
         proxy.getEventManager().register(this,detector);
 
@@ -87,6 +92,11 @@ public final class ClientDetectorVelocity implements Platform{
     /** Prévient les admins d'une mise à jour à leur connexion. */
     @Subscribe
     public void onPostLogin(PostLoginEvent e){
+        final Player player=e.getPlayer();
+        //Un client qui n'envoie aucun brand ne doit pas échapper aux règles
+        runLater(()->{
+            if(player.isActive())detector.onNoBrand(player);
+        },10_000L);
         final String latest=UpdateChecker.latestAvailable();
         if(latest!=null&&e.getPlayer().hasPermission(adminPermission()))
             e.getPlayer().sendMessage(messages.get("update-ingame",true,"%current%",BuildInfo.VERSION,"%latest%",latest,"%url%",UpdateChecker.releaseUrl()));
@@ -108,7 +118,7 @@ public final class ClientDetectorVelocity implements Platform{
 
     @Subscribe
     public void onShutdown(ProxyShutdownEvent e){
-        proxy.getChannelRegistrar().unregister(CHANNEL);
+        proxy.getChannelRegistrar().unregister(CHANNEL,REGISTER);
         HistoryService.stop();
     }
 

@@ -247,7 +247,8 @@ public class ClientMenu implements Listener{
                 }
                 switch(slot){
                     case SLOT_TP->{
-                        player.teleportAsync(target.getLocation());
+                        //Position lue sur la région du joueur visé (Folia)
+                        ClientDetectorExtra.getServerImplementation().entity(target).run(()->player.teleportAsync(target.getLocation()));
                         player.sendMessage(inst.getMessage("teleported").replace("%player%",target.getName()));
                         player.closeInventory();
                     }

@@ -19,23 +19,24 @@ import java.util.*;
 
 /**
  * Messages de lang/*.yml (partagés avec les autres plateformes). BungeeCord n'utilise pas Adventure :
- * le MiniMessage est converti en texte à codes couleur (couleurs hexadécimales comprises).
+ * le MiniMessage est converti en texte à codes couleur classiques (les couleurs hexadécimales sont arrondies).
  */
 public final class BungeeMessages implements HistoryViews.Messages{
     private static final String[] LANGUAGES={"fr","en","es","de","pt"};
     private static final MiniMessage MM=MiniMessage.miniMessage();
-    private static final LegacyComponentSerializer LEGACY=LegacyComponentSerializer.builder()
-            .character('§').hexColors().useUnusualXRepeatedCharacterHexFormat().build();
+    //16 couleurs classiques : la console BungeeCord n'affiche pas les couleurs hexadécimales (elles sont arrondies)
+    private static final LegacyComponentSerializer LEGACY=LegacyComponentSerializer.legacySection();
 
     private final ClientDetectorBungee plugin;
-    private final Map<String,Object> messages=new HashMap<>();
+    //Remplacée d'un bloc au rechargement : les threads qui lisent pendant un reload voient l'ancienne ou la nouvelle
+    private volatile Map<String,Object> messages=Map.of();
 
     BungeeMessages(@NotNull ClientDetectorBungee plugin){
         this.plugin=plugin;
     }
 
     void load(String language){
-        messages.clear();
+        final Map<String,Object> messages=new HashMap<>();
         final String lang=language==null?"fr":language.toLowerCase(Locale.ROOT);
         final String resource=List.of(LANGUAGES).contains(lang)?lang:"fr";
         //Valeurs du jar d'abord : un ancien fichier de langue reçoit ainsi les nouvelles clés
@@ -56,6 +57,7 @@ public final class BungeeMessages implements HistoryViews.Messages{
         }catch(IOException|RuntimeException e){
             plugin.logger().warning("Impossible de lire les fichiers de langue : "+e.getMessage());
         }
+        this.messages=messages;
     }
 
     private static Map<String,Object> section(Reader reader){

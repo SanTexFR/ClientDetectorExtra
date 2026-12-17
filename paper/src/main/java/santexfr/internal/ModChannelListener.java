@@ -9,6 +9,7 @@ import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
+import santexfr.common.ProxyProtocol;
 import santexfr.events.PlayerModsDetectEvent;
 
 import java.io.File;
@@ -22,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ModChannelListener implements Listener{
     private static final Map<UUID,Set<String>> mods=new ConcurrentHashMap<>();
     private static final Set<UUID> scheduled=ConcurrentHashMap.newKeySet();
+    private static final Set<UUID> analyzed=ConcurrentHashMap.newKeySet();
 
     @EventHandler
     public void onRegister(PlayerRegisterChannelEvent e){
@@ -31,31 +33,55 @@ public class ModChannelListener implements Listener{
         final String namespace=(idx>0?channel.substring(0,idx):channel).toLowerCase();
         final Player p=e.getPlayer();
         ClientDetectorExtra.getInstance().debug("Canal enregistré par "+p.getName()+" : "+channel);
+        if(ProxyProtocol.isInternalNamespace(namespace))return;
         mods.computeIfAbsent(p.getUniqueId(),k->ConcurrentHashMap.newKeySet()).add(namespace);
 
         //Premier canal de la session : on laisse le client finir d'enregistrer ses canaux, puis on analyse
         if(scheduled.add(p.getUniqueId())){
             ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->{
-                if(!p.isOnline())return;
-                final List<String> list=getMods(p);
-                ClientDetectorExtra.getInstance().debug("Mods de "+p.getName()+" : "+list);
-                Bukkit.getPluginManager().callEvent(new PlayerModsDetectEvent(p,list));
-                checkUnknownNamespaces(p);
+                if(p.isOnline())analyze(p);
             },60L);
         }
+    }
+
+    /**
+     * Une fois les canaux connus : événement PlayerModsDetectEvent et alerte "nouveau mod", une seule fois par session.
+     * Appelé après les enregistrements en jeu, et par DetectorManager pour les canaux déclarés en configuration.
+     */
+    public static void analyze(@NotNull Player p){
+        if(!analyzed.add(p.getUniqueId()))return;
+        final List<String> list=getMods(p);
+        ClientDetectorExtra.getInstance().debug("Mods de "+p.getName()+" : "+list);
+        if(!list.isEmpty())Bukkit.getPluginManager().callEvent(new PlayerModsDetectEvent(p,list));
+        checkUnknownNamespaces(p);
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e){
         mods.remove(e.getPlayer().getUniqueId());
         scheduled.remove(e.getPlayer().getUniqueId());
+        analyzed.remove(e.getPlayer().getUniqueId());
+    }
+
+    /**
+     * Les clients 1.20.2+ déclarent leurs canaux pendant la phase de configuration, et Paper ne déclenche alors pas
+     * PlayerRegisterChannelEvent : on relit donc la liste des canaux que le serveur connaît pour ce joueur.
+     */
+    public static void syncListeningChannels(@NotNull Player p){
+        if(!ClientDetectorExtra.getInstance().getSettings().modsEnabled)return;
+        final Set<String> set=mods.computeIfAbsent(p.getUniqueId(),k->ConcurrentHashMap.newKeySet());
+        for(final String channel:p.getListeningPluginChannels()){
+            final int idx=channel.indexOf(':');
+            final String ns=(idx>0?channel.substring(0,idx):channel).toLowerCase();
+            if(!ProxyProtocol.isInternalNamespace(ns)&&set.add(ns))ClientDetectorExtra.getInstance().debug("Canal connu pour "+p.getName()+" : "+channel);
+        }
     }
 
     /** Canaux enregistrés (espaces de noms, hors "minecraft"), pour les règles "channels-*". */
     public static @NotNull Set<String> getNamespaces(@NotNull Player p){
         final Set<String> out=new HashSet<>();
         for(final String ns:mods.getOrDefault(p.getUniqueId(),Collections.emptySet()))
-            if(!ns.equals("minecraft"))out.add(ns);
+            if(!ProxyProtocol.isInternalNamespace(ns)&&!ClientDetectorExtra.getInstance().getSettings().modsIgnored.contains(ns))out.add(ns);
         return out;
     }
 

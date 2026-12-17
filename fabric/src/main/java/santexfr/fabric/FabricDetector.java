@@ -51,8 +51,9 @@ public final class FabricDetector{
     //ÉVÉNEMENTS
 
     /** Appelé par le mixin à chaque paquet minecraft:brand (configuration ou jeu). */
-    public static void onBrand(@NotNull UUID id,@NotNull String name,@NotNull String brand){
+    public static void onBrand(@NotNull UUID id,@NotNull String name,@NotNull String rawBrand){
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
+        final String brand=Sanitize.brand(rawBrand);
         final String previous=brands.put(id,brand);
         plugin.debug("Brand reçu de "+name+" : \""+brand+"\"");
         if(previous!=null&&!previous.equals(brand)&&online.contains(id)){
@@ -69,7 +70,8 @@ public final class FabricDetector{
         final Set<String> set=namespaces.computeIfAbsent(id,k->ConcurrentHashMap.newKeySet());
         for(final Identifier channel:channels){
             ClientDetectorFabric.get().debug("Canal enregistré par "+id+" : "+channel);
-            if(!channel.getNamespace().equals("minecraft"))set.add(channel.getNamespace().toLowerCase(Locale.ROOT));
+            final String ns=channel.getNamespace().toLowerCase(Locale.ROOT);
+            if(!ProxyProtocol.isInternalNamespace(ns))set.add(ns);
         }
     }
 
@@ -104,6 +106,7 @@ public final class FabricDetector{
         brands.remove(id);
         namespaces.remove(id);
         VerdictStore.clear(id);
+        Punisher.clear(id);
         RuleEngine.clear(id);
         probeMods.remove(id);
         probeResults.remove(id);
@@ -121,10 +124,17 @@ public final class FabricDetector{
         evaluate(p,RuleEngine.Phase.PROBE);
     }
 
+    /** Canaux pris en compte par les règles : sans ceux ignorés dans la config (mods.ignored). */
+    private static @NotNull Set<String> ruleNamespaces(@NotNull UUID id){
+        final Set<String> out=new HashSet<>(namespaces.getOrDefault(id,Set.of()));
+        out.removeAll(ClientDetectorFabric.get().settings().modsIgnored);
+        return out;
+    }
+
     //RÈGLES
 
     public static @NotNull RuleContext context(@NotNull ServerPlayer p){
-        return new RuleContext(brand(p),isBedrock(p),Set.copyOf(namespaces.getOrDefault(p.getUUID(),Set.of())),mods(p),probeResults.get(p.getUUID()));
+        return new RuleContext(brand(p),isBedrock(p),ruleNamespaces(p.getUUID()),mods(p),probeResults.get(p.getUUID()));
     }
 
     static void evaluate(@NotNull ServerPlayer p,@NotNull RuleEngine.Phase phase){
@@ -171,8 +181,11 @@ public final class FabricDetector{
 
         @Override
         public void webhookBlacklist(@NotNull Punisher.Target target,@NotNull String detail,int strike){
-            final ServerPlayer p=player(target.id());
-            if(p!=null)webhook("blacklist",p,Map.of("reason",detail,"strike",String.valueOf(strike)));
+            //Peut être appelé hors du thread du serveur (sanctions graduées) : la liste des joueurs se lit sur ce thread
+            ClientDetectorFabric.get().runSync(()->{
+                final ServerPlayer p=player(target.id());
+                if(p!=null)webhook("blacklist",p,Map.of("reason",detail,"strike",String.valueOf(strike)));
+            });
         }
 
         @Override
@@ -202,8 +215,8 @@ public final class FabricDetector{
 
             @Override
             public void ban(@NotNull String value){
-                final ServerPlayer p=player(id);
-                if(p!=null)FabricDetector.ban(p,value);
+                //Même si le joueur s'est déconnecté pendant le délai de grâce
+                ClientDetectorFabric.get().runSync(()->FabricDetector.ban(id,name,value));
             }
 
             @Override
@@ -259,23 +272,32 @@ public final class FabricDetector{
      * "custom" lance la commande de la config, sinon ban vanilla (liste de bans du serveur, durée gérée).
      */
     static void ban(@NotNull ServerPlayer p,@NotNull String value){
+        ban(p.getUUID(),p.getPlainTextName(),value);
+    }
+
+    /** Ban par UUID et pseudo : fonctionne aussi si le joueur vient de se déconnecter (thread du serveur). */
+    static void ban(@NotNull UUID id,@NotNull String name,@NotNull String value){
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
         final Settings st=plugin.settings();
+        final MinecraftServer server=plugin.server();
+        if(server==null)return;
+        final ServerPlayer p=server.getPlayerList().getPlayer(id);
         switch(st.banPlugin){
             case "proxy"->{
-                plugin.debug("Ban de "+p.getPlainTextName()+" relayé au proxy : "+value);
-                ServerPlayNetworking.send(p,new ProxyPayload(ProxyProtocol.encode(new ProxyProtocol.Message(ProxyProtocol.BAN,p.getPlainTextName(),value))));
+                //Le message passe par une connexion : celle du joueur, sinon celle de n'importe quel joueur connecté
+                final ServerPlayer carrier=p!=null?p:server.getPlayerList().getPlayers().stream().findFirst().orElse(null);
+                plugin.debug("Ban de "+name+" relayé au proxy : "+value);
+                if(carrier!=null)ServerPlayNetworking.send(carrier,new ProxyPayload(ProxyProtocol.encode(new ProxyProtocol.Message(ProxyProtocol.BAN,name,value))));
+                else plugin.logger().warning("Ban de "+name+" non relayé : aucun joueur connecté pour porter le message au proxy.");
             }
-            case "custom"->runCommand(BanCommands.build(st,"custom",false,p.getPlainTextName(),value));
+            case "custom"->runCommand(BanCommands.build(st,"custom",false,name,value));
             default->{
                 final String[] dr=BanCommands.splitDuration(st,value);
                 final long ms=dr[0].isEmpty()?0:BanCommands.parseMillis(dr[0]);
                 final Date expires=ms>0?new Date(System.currentTimeMillis()+ms):null;
-                final MinecraftServer server=plugin.server();
-                if(server==null)return;
-                server.getPlayerList().getBans().add(new UserBanListEntry(p.nameAndId(),new Date(),"ClientDetectorExtra",expires,dr[1].isEmpty()?null:dr[1]));
-                plugin.debug("Ban vanilla de "+p.getPlainTextName()+" ("+(expires==null?"permanent":dr[0])+") : "+dr[1]);
-                p.connection.disconnect(dr[1].isEmpty()?plugin.messages().get("blacklist-default-kick",false):plugin.messages().format(dr[1]));
+                server.getPlayerList().getBans().add(new UserBanListEntry(new NameAndId(id,name),new Date(),"ClientDetectorExtra",expires,dr[1].isEmpty()?null:dr[1]));
+                plugin.debug("Ban vanilla de "+name+" ("+(expires==null?"permanent":dr[0])+") : "+dr[1]);
+                if(p!=null)p.connection.disconnect(dr[1].isEmpty()?plugin.messages().get("blacklist-default-kick",false):plugin.messages().format(Sanitize.forMiniMessage(dr[1])));
             }
         }
     }
@@ -393,6 +415,17 @@ public final class FabricDetector{
     private static boolean floodgateResolved;
 
     public static boolean isBedrock(@NotNull ServerPlayer p){
+        resolveFloodgate();
+        if(floodgateCheck!=null){
+            try{
+                return (boolean)floodgateCheck.invoke(floodgate,p.getUUID());
+            }catch(Throwable ignored){}
+        }
+        return p.getUUID().getMostSignificantBits()==0;
+    }
+
+    /** Résolu une seule fois, sous verrou (appelé depuis plusieurs threads). */
+    private static synchronized void resolveFloodgate(){
         if(!floodgateResolved){
             floodgateResolved=true;
             try{
@@ -401,11 +434,5 @@ public final class FabricDetector{
                 floodgateCheck=c.getMethod("isFloodgatePlayer",UUID.class);
             }catch(Throwable ignored){}
         }
-        if(floodgateCheck!=null){
-            try{
-                return (boolean)floodgateCheck.invoke(floodgate,p.getUUID());
-            }catch(Throwable ignored){}
-        }
-        return p.getUUID().getMostSignificantBits()==0;
     }
 }

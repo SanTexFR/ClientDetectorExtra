@@ -21,7 +21,12 @@ public final class HistoryService{
     }
 
     /** (Re)démarre l'historique selon les réglages actuels. */
-    public static synchronized void start(){
+    public static void start(){
+        //La connexion à la base (jusqu'à 5 s si elle ne répond pas) ne doit pas bloquer le thread qui recharge
+        Platform.get().runAsync(HistoryService::startNow);
+    }
+
+    private static synchronized void startNow(){
         stop();
         final Platform platform=Platform.get();
         final Settings st=platform.settings();

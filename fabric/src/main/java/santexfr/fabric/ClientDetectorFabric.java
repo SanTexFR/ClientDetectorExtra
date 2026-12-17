@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +45,13 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
     private final FabricMessages messages=new FabricMessages(this);
     private final ScheduledExecutorService scheduler=Executors.newSingleThreadScheduledExecutor(r->{
         final Thread t=new Thread(r,"ClientDetectorExtra");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Travaux bloquants (base de données, HTTP) : séparés des minuteries pour ne pas les retarder. */
+    private final ExecutorService asyncPool=Executors.newCachedThreadPool(r->{
+        final Thread t=new Thread(r,"ClientDetectorExtra-Async");
         t.setDaemon(true);
         return t;
     });
@@ -75,7 +83,7 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
             server=null;
             HistoryService.stop();
         });
-        if(config().getBoolean("check-for-update",true))scheduler.scheduleAtFixedRate(this::checkUpdate,10,6*3600,TimeUnit.SECONDS);
+        if(config().getBoolean("check-for-update",true))scheduler.scheduleAtFixedRate(()->asyncPool.execute(this::checkUpdate),10,6*3600,TimeUnit.SECONDS);
         logger.info("ClientDetectorExtra "+version()+" activé sur Fabric ("+settings.rules.size()+" règle(s)).");
     }
 
@@ -191,7 +199,7 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
 
     @Override
     public void runAsync(@NotNull Runnable task){
-        scheduler.execute(task);
+        asyncPool.execute(task);
     }
 
     @Override

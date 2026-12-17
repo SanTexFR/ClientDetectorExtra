@@ -137,6 +137,7 @@ messages:
   webhook-field-mods: "Mods"
   webhook-field-mods-count: "Anzahl Mods"
   webhook-field-reason: "Grund"
+  webhook-field-verdict: "Urteil"
   webhook-unknown: "🆕 **%player%** nutzt einen noch nie gesehenen Client: **%brand%**"
   webhook-embed-unknown-title: "🆕 %player% nutzt einen noch nie gesehenen Client"
 

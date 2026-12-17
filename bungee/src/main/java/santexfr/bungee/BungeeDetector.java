@@ -53,11 +53,13 @@ public final class BungeeDetector implements Listener{
                 e.setCancelled(true);
                 return;
             }
-            if(tag.equals("minecraft:brand"))onBrand(p,readString(e.getData()));
-            else if(tag.equals("minecraft:register"))onChannels(p,new String(e.getData(),StandardCharsets.UTF_8).split("\0"));
+            //Noms 1.13+ et anciens noms (1.8 - 1.12)
+            if(tag.equals("minecraft:brand")||tag.equals("MC|Brand"))onBrand(p,Sanitize.brandPayload(e.getData()));
+            else if(tag.equals("minecraft:register")||tag.equals("REGISTER"))onChannels(p,new String(e.getData(),StandardCharsets.UTF_8).split("\0"));
             return;
         }
-        if(!tag.equals(ProxyProtocol.CHANNEL)||!(e.getSender() instanceof Server server))return;
+        //Un vrai message serveur -> proxy vise toujours la connexion d'un joueur
+        if(!tag.equals(ProxyProtocol.CHANNEL)||!(e.getSender() instanceof Server server)||!(e.getReceiver() instanceof ProxiedPlayer))return;
         e.setCancelled(true);
         final ProxyProtocol.Message message=ProxyProtocol.decode(e.getData());
         if(message==null)return;
@@ -72,24 +74,12 @@ public final class BungeeDetector implements Listener{
         else runBanCommand(message.player(),message.value());
     }
 
-    /** Chaîne précédée de sa longueur (VarInt), format du paquet minecraft:brand. */
-    private static @NotNull String readString(byte[] data){
-        int length=0,shift=0,i=0;
-        while(i<data.length){
-            final byte b=data[i++];
-            length|=(b&0x7F)<<shift;
-            if((b&0x80)==0)break;
-            shift+=7;
-        }
-        if(length<0||i+length>data.length)return new String(data,StandardCharsets.UTF_8).trim();
-        return new String(data,i,length,StandardCharsets.UTF_8);
-    }
-
     private void onBrand(@NotNull ProxiedPlayer p,@NotNull String brand){
         final String previous=brands.put(p.getUniqueId(),brand);
         plugin.debug("Brand reçu de "+p.getName()+" : \""+brand+"\"");
 
-        if(previous!=null){
+        //Brand vide : posé par défaut si le client n'a rien envoyé à temps ; le vrai brand compte comme le premier
+        if(previous!=null&&!previous.isEmpty()){
             //Changement de client en pleine session
             if(!previous.equals(brand)){
                 broadcast(plugin.messages().get("alert-ingame-change",true,"%player%",p.getName(),"%old%",previous,"%new%",brand));
@@ -118,7 +108,7 @@ public final class BungeeDetector implements Listener{
             final int idx=channel.indexOf(':');
             final String ns=(idx>0?channel.substring(0,idx):channel).toLowerCase(Locale.ROOT);
             plugin.debug("Canal enregistré par "+p.getName()+" : "+channel);
-            if(!ns.equals("minecraft"))set.add(ns);
+            if(!ProxyProtocol.isInternalNamespace(ns)&&plugin.settings().modsEnabled)set.add(ns);
         }
     }
 
@@ -128,6 +118,7 @@ public final class BungeeDetector implements Listener{
         brands.remove(id);
         namespaces.remove(id);
         VerdictStore.clear(id);
+        Punisher.clear(id);
         RuleEngine.clear(id);
     }
 
@@ -197,11 +188,24 @@ public final class BungeeDetector implements Listener{
         broadcast(plugin.messages().get("alert-unknown-namespace",true,"%player%",p.getName(),"%mods%",String.join(", ",names)));
     }
 
+    /** Le client n'a envoyé aucun brand quelques secondes après sa connexion : évalué avec un brand vide. */
+    void onNoBrand(@NotNull ProxiedPlayer p){
+        if(brands.containsKey(p.getUniqueId()))return;
+        onBrand(p,"");
+    }
+
+    /** Canaux pris en compte par les règles : sans ceux ignorés dans la config (mods.ignored). */
+    private @NotNull Set<String> ruleNamespaces(@NotNull UUID id){
+        final Set<String> out=new HashSet<>(namespaces.getOrDefault(id,Set.of()));
+        out.removeAll(plugin.settings().modsIgnored);
+        return out;
+    }
+
     //RÈGLES
 
     /** Ce qu'on sait du joueur pour les règles. */
     public @NotNull RuleContext context(@NotNull ProxiedPlayer p){
-        return new RuleContext(brand(p),isBedrock(p),Set.copyOf(namespaces.getOrDefault(p.getUniqueId(),Set.of())),
+        return new RuleContext(brand(p),isBedrock(p),ruleNamespaces(p.getUniqueId()),
                 mods(p),null);
     }
 
@@ -379,7 +383,7 @@ public final class BungeeDetector implements Listener{
 
     /** Mods détectés (canaux hors liste ignorée). */
     public @NotNull List<String> mods(@NotNull ProxiedPlayer p){
-        final Set<String> ignored=new HashSet<>(plugin.config().getStringList("mods.ignored"));
+        final Set<String> ignored=plugin.settings().modsIgnored;
         final List<String> list=new ArrayList<>();
         for(final String ns:namespaces.getOrDefault(p.getUniqueId(),Set.of()))if(!ignored.contains(ns))list.add(ns);
         Collections.sort(list);
@@ -402,6 +406,17 @@ public final class BungeeDetector implements Listener{
     private boolean floodgateResolved;
 
     public boolean isBedrock(@NotNull ProxiedPlayer p){
+        resolveFloodgate();
+        if(floodgateCheck!=null){
+            try{
+                return (boolean)floodgateCheck.invoke(floodgate,p.getUniqueId());
+            }catch(Throwable ignored){}
+        }
+        return p.getUniqueId().getMostSignificantBits()==0;
+    }
+
+    /** Résolu une seule fois, sous verrou : plusieurs threads peuvent demander en même temps. */
+    private synchronized void resolveFloodgate(){
         if(!floodgateResolved){
             floodgateResolved=true;
             if(plugin.getProxy().getPluginManager().getPlugin("floodgate")!=null){
@@ -412,11 +427,5 @@ public final class BungeeDetector implements Listener{
                 }catch(Throwable ignored){}
             }
         }
-        if(floodgateCheck!=null){
-            try{
-                return (boolean)floodgateCheck.invoke(floodgate,p.getUniqueId());
-            }catch(Throwable ignored){}
-        }
-        return p.getUniqueId().getMostSignificantBits()==0;
     }
 }

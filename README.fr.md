@@ -170,7 +170,7 @@ L'historique (MySQL), les sanctions graduées, `lookup`, `strikes`, `stats [dur�
 
 ## 🔗 BungeeCord / Waterfall
 
-`ClientDetectorExtra-Bungee.jar` (ou le jar universel) fonctionne comme la version Velocity : mêmes règles, alertes, sanctions, historique MySQL, relais des bans, alertes réseau et verdict partagé. Commande : `/cdetectb` (alias `/cdetectv`). BungeeCord ne gère pas MiniMessage nativement : les messages sont convertis en codes couleur classiques (couleurs hexadécimales comprises, les liens cliquables ne sont pas conservés).
+`ClientDetectorExtra-Bungee.jar` (ou le jar universel) fonctionne comme la version Velocity : mêmes règles, alertes, sanctions, historique MySQL, relais des bans, alertes réseau et verdict partagé. Commande : `/cdetectb` (alias `/cdetectv`). BungeeCord ne gère pas MiniMessage nativement : les messages sont convertis en codes couleur classiques (les couleurs hexadécimales sont arrondies aux 16 couleurs classiques, les liens cliquables ne sont pas conservés).
 
 ---
 

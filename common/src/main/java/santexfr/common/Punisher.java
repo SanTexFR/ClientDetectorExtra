@@ -4,8 +4,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Sanctions communes (Velocity, Fabric) : mode observation, sanctions graduées (historique requis),
@@ -37,13 +39,26 @@ public final class Punisher{
         @Nullable HistoryManager history();
     }
 
+    /** Joueurs déjà sanctionnés pendant cette session : une 2e règle ne doit pas compter un 2e kick ou une 2e infraction. */
+    private static final Set<UUID> punished=ConcurrentHashMap.newKeySet();
+
     private Punisher(){}
+
+    /** À appeler à la déconnexion du joueur. */
+    public static void clear(@NotNull UUID player){
+        punished.remove(player);
+    }
 
     /**
      * @param alertTemplate message d'alerte MiniMessage avec %player% et %brand% (le détail)
      */
     public static void punish(@NotNull Host host,@NotNull Target target,@NotNull String detail,@NotNull String alertTemplate){
         final Settings st=Platform.get().settings();
+        if(!st.observeOnly&&!punished.add(target.id())){
+            //Déjà sanctionné pendant cette session : simple alerte
+            host.notifyStaff(host.raw("prefix")+alertTemplate,"%player%",target.name(),"%brand%",detail);
+            return;
+        }
         if(st.observeOnly){
             host.notifyStaff(host.raw("prefix")+host.raw("alert-observe")+alertTemplate,"%player%",target.name(),"%brand%",detail);
             return;
@@ -80,7 +95,11 @@ public final class Punisher{
         for(final String action:actions){
             final String[] parts=action.split(":",2);
             final String type=parts[0].trim().toUpperCase(Locale.ROOT);
-            final String value=parts.length>1?parts[1].replace("%player%",target.name()).replace("%brand%",detail).replace("%strike%",String.valueOf(strike)):"";
+            //Valeurs du client nettoyées dans les commandes console (BAN, COMMAND)
+            //et échappées dans les messages MiniMessage (KICK, MESSAGE)
+            final String safeDetail=type.equals("COMMAND")||type.equals("BAN")?Sanitize.forCommand(detail)
+                    :type.equals("KICK")||type.equals("MESSAGE")?Sanitize.forMiniMessage(detail):detail;
+            final String value=parts.length>1?parts[1].replace("%player%",target.name()).replace("%brand%",safeDetail).replace("%strike%",String.valueOf(strike)):"";
             final boolean disconnects=type.equals("KICK")||type.equals("BAN");
             if(disconnects&&delayMs>0&&!graceShown){
                 graceShown=true;

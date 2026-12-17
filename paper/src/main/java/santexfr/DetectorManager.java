@@ -1,6 +1,7 @@
 package santexfr;
 
 import santexfr.common.VerdictStore;
+import santexfr.common.Sanitize;
 import santexfr.common.Settings;
 import santexfr.common.rules.Rule;
 import santexfr.common.rules.RuleContext;
@@ -72,13 +73,18 @@ public class DetectorManager implements Listener{
 
             updateBrand(p, brand);
 
-            ClientDetectorExtra.getServerImplementation().global().execute(() ->
+            // Sur la région du joueur (Folia) : les listeners peuvent agir sur lui
+            ClientDetectorExtra.getServerImplementation().entity(p).run(() ->
                     Bukkit.getPluginManager().callEvent(new PlayerClientDetectEvent(p, brand, bedrock)));
 
-            evaluateRules(instance, p, RuleEngine.Phase.JOIN);
+            // Brand pas encore reçu : les règles seront évaluées à son arrivée (BrandMessageListener)
+            if (!brand.equals("Unknown")) evaluateRules(instance, p, RuleEngine.Phase.JOIN);
             // Canaux connus quelques secondes après la connexion (même si le client n'en enregistre aucun)
             ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(() -> {
-                if (p.isOnline()) evaluateRules(instance, p, RuleEngine.Phase.MODS);
+                if (!p.isOnline()) return;
+                ModChannelListener.syncListeningChannels(p);
+                ModChannelListener.analyze(p);
+                evaluateRules(instance, p, RuleEngine.Phase.MODS);
             }, 80L);
 
             ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
@@ -112,7 +118,7 @@ public class DetectorManager implements Listener{
      * @param inGame true si le changement a lieu en pleine partie, false s'il date de la dernière connexion
      */
     public static void onClientChange(ClientDetectorExtra instance, Player p, String oldBrand, String newBrand, boolean inGame) {
-        ClientDetectorExtra.getServerImplementation().global().execute(() ->
+        ClientDetectorExtra.getServerImplementation().entity(p).run(() ->
                 Bukkit.getPluginManager().callEvent(new PlayerClientChangeEvent(p, oldBrand, newBrand, inGame)));
 
         if (!inGame && !instance.getSettings().historyAlertOnChange) return;
@@ -172,8 +178,15 @@ public class DetectorManager implements Listener{
     }
 
     /** Gère le mode observation et les sanctions graduées, puis exécute les actions. */
+    /** Joueurs déjà sanctionnés pendant cette session : une 2e règle ne compte pas un 2e kick ou une 2e infraction. */
+    private static final Set<UUID> punishedThisSession = ConcurrentHashMap.newKeySet();
+
     private static void punish(ClientDetectorExtra instance, Player p, String detail, String alertTemplate) {
         final Settings st = instance.getSettings();
+        if (!st.observeOnly && !punishedThisSession.add(p.getUniqueId())) {
+            instance.broadcastAdmins(instance.getPrefix() + alertTemplate.replace("%player%", p.getName()).replace("%brand%", detail));
+            return;
+        }
 
         if (st.observeOnly) {
             instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-observe")
@@ -230,7 +243,10 @@ public class DetectorManager implements Listener{
         for (String action : actions) {
             String[] parts = action.split(":", 2);
             String type = parts[0].trim().toUpperCase();
-            String value = parts.length > 1 ? parts[1].replace("%player%", p.getName()).replace("%brand%", detail).replace("%strike%", String.valueOf(strike)) : "";
+            // Valeurs du client nettoyées : pas d'arguments ajoutés aux commandes console, pas de balises dans les messages
+            final String safeDetail = type.equals("COMMAND") || type.equals("BAN") ? Sanitize.forCommand(detail)
+                    : type.equals("KICK") || type.equals("MESSAGE") ? Sanitize.forMiniMessage(detail) : detail;
+            String value = parts.length > 1 ? parts[1].replace("%player%", p.getName()).replace("%brand%", safeDetail).replace("%strike%", String.valueOf(strike)) : "";
 
             // Délai de grâce : titre à l'écran, puis la sanction quelques secondes plus tard
             if (delay > 0 && (type.equals("KICK") || type.equals("BAN")) && !graceShown) {
@@ -243,7 +259,11 @@ public class DetectorManager implements Listener{
                 case "KICK" -> runLater(p, delayTicks, () -> p.kick(value.isEmpty()
                         ? LegacyComponentSerializer.legacySection().deserialize(instance.getRawMessage("blacklist-default-kick"))
                         : MiniMessage.miniMessage().deserialize(value)));
-                case "BAN" -> runLater(p, delayTicks, () -> BanHandler.ban(p, value));
+                // Le ban s'applique même si le joueur s'est déconnecté pendant le délai de grâce
+                case "BAN" -> {
+                    if (delayTicks <= 0) BanHandler.ban(p, value);
+                    else ClientDetectorExtra.getServerImplementation().global().runDelayed(() -> BanHandler.ban(p, value), delayTicks);
+                }
                 case "COMMAND" -> ClientDetectorExtra.getServerImplementation().global().run(() ->
                         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), value));
                 case "MESSAGE" -> ClientDetectorExtra.getServerImplementation().entity(p).run(() ->
@@ -293,6 +313,7 @@ public class DetectorManager implements Listener{
         final Player p = e.getPlayer();
         final UUID uuid = p.getUniqueId();
         VerdictStore.clear(uuid);
+        punishedThisSession.remove(uuid);
         RuleEngine.clear(uuid);
         probeResults.remove(uuid);
         String brand = playerToBrand.remove(uuid);

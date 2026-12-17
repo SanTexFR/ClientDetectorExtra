@@ -21,6 +21,8 @@ import java.util.concurrent.locks.ReentrantLock;
 public class HistoryManager{
     private final Platform plugin;
     private static final int BATCH_SIZE=50;
+    /** Passe à true à la fermeture : les tâches encore en cours ne rouvrent plus de connexion. */
+    private volatile boolean closed;
     private Connection connection;
     private HikariDataSource pool;
     private final ReentrantLock sqliteLock=new ReentrantLock();
@@ -43,7 +45,7 @@ public class HistoryManager{
                     Class.forName("com.mysql.cj.jdbc.Driver");
                 }catch(ClassNotFoundException ignored){}
                 url="jdbc:mysql://"+cfg.mysqlHost+":"+cfg.mysqlPort+"/"+cfg.mysqlDatabase
-                        +"?useSSL="+cfg.mysqlSsl+"&autoReconnect=true&characterEncoding=utf8";
+                        +"?useSSL="+cfg.mysqlSsl+"&autoReconnect=true&characterEncoding=UTF-8";
                 user=cfg.mysqlUsername;
                 password=cfg.mysqlPassword;
                 final HikariConfig hc=new HikariConfig();
@@ -62,8 +64,12 @@ public class HistoryManager{
             }
             try(Handle h=open();Statement st=h.c.createStatement()){
                 if(mysql){
-                    st.executeUpdate("CREATE TABLE IF NOT EXISTS cde_history (uuid VARCHAR(36) NOT NULL, name VARCHAR(16) NOT NULL, brand VARCHAR(255) NOT NULL, bedrock TINYINT NOT NULL, time BIGINT NOT NULL, INDEX idx_uuid (uuid), INDEX idx_name (name), INDEX idx_time (time))");
-                    st.executeUpdate("CREATE TABLE IF NOT EXISTS cde_violations (uuid VARCHAR(36) NOT NULL, reason VARCHAR(255) NOT NULL, time BIGINT NOT NULL, INDEX idx_v_uuid (uuid))");
+                    st.executeUpdate("CREATE TABLE IF NOT EXISTS cde_history (uuid VARCHAR(36) NOT NULL, name VARCHAR(32) NOT NULL, brand VARCHAR(255) NOT NULL, bedrock TINYINT NOT NULL, time BIGINT NOT NULL, INDEX idx_uuid (uuid), INDEX idx_name (name), INDEX idx_time (time)) DEFAULT CHARSET=utf8mb4");
+                    st.executeUpdate("CREATE TABLE IF NOT EXISTS cde_violations (uuid VARCHAR(36) NOT NULL, reason VARCHAR(255) NOT NULL, time BIGINT NOT NULL, INDEX idx_v_uuid (uuid)) DEFAULT CHARSET=utf8mb4");
+                    //Anciennes tables (1.4.0) : pseudo limité à 16 caractères, trop court pour les joueurs Bedrock préfixés
+                    try{
+                        st.executeUpdate("ALTER TABLE cde_history MODIFY name VARCHAR(32) NOT NULL");
+                    }catch(SQLException ignored){}
                 }else{
                     st.executeUpdate("CREATE TABLE IF NOT EXISTS history (uuid TEXT NOT NULL, name TEXT NOT NULL, brand TEXT NOT NULL, bedrock INTEGER NOT NULL, time INTEGER NOT NULL)");
                     st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_history_uuid ON history(uuid)");
@@ -77,6 +83,11 @@ public class HistoryManager{
             plugin.logger().info("Historique connecté ("+(mysql?"MySQL":"SQLite")+").");
             return true;
         }catch(Exception e){
+            //Ne pas laisser un pool ouvert (et ses threads) à chaque reload avec une base inaccessible
+            if(pool!=null){
+                pool.close();
+                pool=null;
+            }
             plugin.logger().warning("Impossible d'initialiser l'historique : "+e.getMessage());
             return false;
         }
@@ -91,6 +102,7 @@ public class HistoryManager{
         final Connection c;
 
         Handle()throws SQLException{
+            if(closed)throw new SQLException("historique fermé (rechargement en cours)");
             if(mysql){
                 c=pool.getConnection();
             }else{
@@ -134,7 +146,18 @@ public class HistoryManager{
             ps.executeBatch();
             plugin.debug("Historique : "+batch.size()+" connexion(s) écrite(s).");
         }catch(SQLException e){
-            plugin.logger().warning("Erreur historique (flush) : "+e.getMessage());
+            //Une ligne invalide ne doit pas faire perdre tout le lot : on réessaie ligne par ligne
+            plugin.logger().warning("Erreur historique (flush), nouvel essai ligne par ligne : "+e.getMessage());
+            for(final Object[] r:batch){
+                try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("INSERT INTO "+table()+"(uuid,name,brand,bedrock,time) VALUES(?,?,?,?,?)")){
+                    ps.setString(1,(String)r[0]);
+                    ps.setString(2,(String)r[1]);
+                    ps.setString(3,(String)r[2]);
+                    ps.setInt(4,(Integer)r[3]);
+                    ps.setLong(5,(Long)r[4]);
+                    ps.executeUpdate();
+                }catch(SQLException ignored){}
+            }
         }
     }
 
@@ -154,9 +177,11 @@ public class HistoryManager{
                 plugin.logger().warning("Erreur historique (record) : "+e.getMessage());
             }
         }
-        final String stored=brand.length()>255?brand.substring(0,255):brand;
+        final String clean=Sanitize.brand(brand);
+        final String stored=clean.length()>255?clean.substring(0,255):clean;
         lastBrand.put(uuid,stored);
-        pending.add(new Object[]{uuid.toString(),name.toLowerCase(),stored,bedrock?1:0,System.currentTimeMillis()});
+        final String storedName=name.length()>32?name.substring(0,32):name;
+        pending.add(new Object[]{uuid.toString(),storedName.toLowerCase(),stored,bedrock?1:0,System.currentTimeMillis()});
         if(pending.size()>=BATCH_SIZE)flush();
         return previous;
     }
@@ -337,7 +362,13 @@ public class HistoryManager{
 
     /** true la première fois qu'un client (nom de base) apparaît sur le serveur. */
     public boolean isNewClient(@NotNull String baseBrand){
-        return knownClients.add(baseBrand.toLowerCase())&&!learning;
+        final boolean added=knownClients.add(baseBrand.toLowerCase());
+        if(learning&&knownClients.size()>=3){
+            //Base vide au démarrage : après quelques clients appris, les alertes reprennent sans attendre un redémarrage
+            learning=false;
+            return false;
+        }
+        return added&&!learning;
     }
 
     /** UUID d'un joueur d'après son pseudo (dernière connexion connue), ou null. */
@@ -397,6 +428,7 @@ public class HistoryManager{
 
     public void close(){
         flush();
+        closed=true;
         if(pool!=null)pool.close();
         sqliteLock.lock();
         try{

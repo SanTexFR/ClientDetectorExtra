@@ -1,7 +1,6 @@
 package santexfr;
 
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import santexfr.common.UpdateChecker;
@@ -27,7 +26,7 @@ public class Updater{
             final String latestTag=UpdateChecker.check(currentVersion);
             if(latestTag==null)return;
             for(final String line:inst.getMessageList("update-console"))
-                inst.getLogger().warning(ChatColor.stripColor(fill(line,currentVersion,latestTag)));
+                inst.getLogger().warning(fill(line,currentVersion,latestTag).replaceAll("§[0-9a-fk-orx]",""));
             ClientDetectorExtra.getServerImplementation().global().run(()->{
                 for(final Player p:Bukkit.getOnlinePlayers())notify(p);
             });

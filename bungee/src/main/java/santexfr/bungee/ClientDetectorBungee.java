@@ -112,6 +112,11 @@ public final class ClientDetectorBungee extends Plugin implements Platform,Liste
     @EventHandler
     public void onPostLogin(PostLoginEvent e){
         notifyUpdate(e.getPlayer());
+        final ProxiedPlayer player=e.getPlayer();
+        //Un client qui n'envoie aucun brand ne doit pas échapper aux règles
+        runLater(()->{
+            if(player.isConnected())detector.onNoBrand(player);
+        },10_000L);
     }
 
     public @NotNull YamlConfigSource config(){

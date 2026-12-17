@@ -68,6 +68,7 @@ public final class SignProbe implements Listener{
     private final Map<UUID,Pending> pending=new ConcurrentHashMap<>();
     private final Map<UUID,Run> runs=new ConcurrentHashMap<>();
     private final Map<UUID,Long> lastProbe=new ConcurrentHashMap<>();
+    private final Set<UUID> secondPassPending=ConcurrentHashMap.newKeySet();
     private final Map<UUID,TaskImplementation<?>> recheckTasks=new ConcurrentHashMap<>();
 
     public SignProbe(){
@@ -122,7 +123,7 @@ public final class SignProbe implements Listener{
      * @param requester joueur ou console à qui envoyer le résultat (null = alertes habituelles uniquement)
      */
     public void start(@NotNull Player p,@Nullable CommandSender requester,boolean secondPass){
-        if(!p.isOnline()||runs.containsKey(p.getUniqueId()))return;
+        if(!p.isOnline()||runs.containsKey(p.getUniqueId())||(!secondPass&&secondPassPending.contains(p.getUniqueId())))return;
         final List<String> keys=new ArrayList<>(ClientDetectorExtra.getInstance().getSettings().signProbeKeys.keySet());
         if(keys.isEmpty())return;
         final UUID requesterId=requester instanceof Player rp?rp.getUniqueId():(requester==null?null:new UUID(0,0));
@@ -213,7 +214,7 @@ public final class SignProbe implements Listener{
                 final String reply=PLAIN.serialize(lines.get(i+1)).trim();
                 //Vanilla renvoie la clé brute (ou rien) ; un texte différent = le client connaît cette clé
                 if(!reply.isEmpty()&&!reply.equals(rawKey(key))){
-                    run.detected.add(inst.getSettings().signProbeKeys.get(key));
+                    run.detected.add(inst.getSettings().signProbeKeys.getOrDefault(key,rawKey(key)));
                     inst.debug("Sonde panneau : "+p.getName()+" a répondu \""+reply+"\" pour "+key);
                 }
             }
@@ -246,7 +247,12 @@ public final class SignProbe implements Listener{
         if(run.protectedClient){
             if(!run.secondPass&&inst.getSettings().signProbeDoubleCheck){
                 inst.debug("Sonde panneau : seconde vérification pour "+p.getName());
-                ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->start(p,requester,true),40L);
+                //Réserve la place : une re-vérification ou un déclenchement anticheat ne doit pas passer devant
+                secondPassPending.add(p.getUniqueId());
+                ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->{
+                    secondPassPending.remove(p.getUniqueId());
+                    start(p,requester,true);
+                },40L);
                 return;
             }
             Verdicts.flag(p,VerdictStore.Level.PROTECTED,"sign probe blocked");

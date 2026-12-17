@@ -1,7 +1,6 @@
 package santexfr.fabric;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import net.minecraft.commands.CommandSourceStack;
@@ -15,6 +14,7 @@ import santexfr.common.Settings;
 import santexfr.common.VerdictStore;
 import santexfr.common.rules.RuleContext;
 import santexfr.common.rules.RuleEngine;
+import santexfr.fabric.compat.ArgsCompat;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,15 +35,15 @@ final class FabricCommand{
             return builder.buildFuture();
         };
         dispatcher.register(Commands.literal("cdetect")
-                .requires(source->FabricPermissions.has(source,plugin.adminPermission(),true))
+                .requires(FabricPermissions.commandRequirement(plugin.adminPermission()))
                 .executes(ctx->help(ctx,plugin))
-                .then(Commands.literal("info").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
+                .then(Commands.literal("info").then(ArgsCompat.suggest(Commands.argument("player",ArgsCompat.word()),players)
                         .executes(ctx->info(ctx,plugin))))
-                .then(Commands.literal("list").then(Commands.argument("client",StringArgumentType.greedyString())
+                .then(Commands.literal("list").then(Commands.argument("client",ArgsCompat.greedyString())
                         .executes(ctx->list(ctx,plugin))))
-                .then(Commands.literal("mods").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
+                .then(Commands.literal("mods").then(ArgsCompat.suggest(Commands.argument("player",ArgsCompat.word()),players)
                         .executes(ctx->mods(ctx,plugin))))
-                .then(Commands.literal("test").then(Commands.argument("args",StringArgumentType.greedyString())
+                .then(Commands.literal("test").then(Commands.argument("args",ArgsCompat.greedyString())
                         .executes(ctx->test(ctx,plugin))))
                 .then(Commands.literal("alerts").executes(ctx->alerts(ctx,plugin)))
                 .then(Commands.literal("gui").executes(ctx->{
@@ -55,23 +55,22 @@ final class FabricCommand{
                     FabricMenu.openMain(p,0);
                     return 1;
                 }))
-                .then(Commands.literal("probe").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
+                .then(Commands.literal("probe").then(ArgsCompat.suggest(Commands.argument("player",ArgsCompat.word()),players)
                         .executes(ctx->probe(ctx,plugin))))
-                .then(Commands.literal("history").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
-                        .executes(ctx->history(ctx,plugin,"history",StringArgumentType.getString(ctx,"player"),""))))
-                .then(Commands.literal("lookup").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
-                        .executes(ctx->history(ctx,plugin,"lookup",StringArgumentType.getString(ctx,"player"),""))))
-                .then(Commands.literal("strikes").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
-                        .executes(ctx->history(ctx,plugin,"strikes",StringArgumentType.getString(ctx,"player"),""))
-                        .then(Commands.literal("reset").executes(ctx->history(ctx,plugin,"strikes",StringArgumentType.getString(ctx,"player"),"reset")))))
+                .then(Commands.literal("history").then(ArgsCompat.suggest(Commands.argument("player",ArgsCompat.word()),players)
+                        .executes(ctx->history(ctx,plugin,"history",ArgsCompat.getString(ctx,"player"),""))))
+                .then(Commands.literal("lookup").then(ArgsCompat.suggest(Commands.argument("player",ArgsCompat.word()),players)
+                        .executes(ctx->history(ctx,plugin,"lookup",ArgsCompat.getString(ctx,"player"),""))))
+                .then(Commands.literal("strikes").then(ArgsCompat.suggest(Commands.argument("player",ArgsCompat.word()),players)
+                        .executes(ctx->history(ctx,plugin,"strikes",ArgsCompat.getString(ctx,"player"),""))
+                        .then(Commands.literal("reset").executes(ctx->history(ctx,plugin,"strikes",ArgsCompat.getString(ctx,"player"),"reset")))))
                 .then(Commands.literal("stats").executes(ctx->history(ctx,plugin,"stats","",""))
-                        .then(Commands.argument("duration",StringArgumentType.word())
-                                .executes(ctx->history(ctx,plugin,"stats",StringArgumentType.getString(ctx,"duration"),""))))
-                .then(Commands.literal("export").then(Commands.argument("what",StringArgumentType.word())
-                        .suggests((ctx,b)->{b.suggest("history");b.suggest("stats");return b.buildFuture();})
-                        .executes(ctx->history(ctx,plugin,"export",StringArgumentType.getString(ctx,"what"),""))
-                        .then(Commands.argument("duration",StringArgumentType.word())
-                                .executes(ctx->history(ctx,plugin,"export",StringArgumentType.getString(ctx,"what"),StringArgumentType.getString(ctx,"duration"))))))
+                        .then(Commands.argument("duration",ArgsCompat.word())
+                                .executes(ctx->history(ctx,plugin,"stats",ArgsCompat.getString(ctx,"duration"),""))))
+                .then(Commands.literal("export").then(ArgsCompat.suggest(Commands.argument("what",ArgsCompat.word()),(ctx,b)->{b.suggest("history");b.suggest("stats");return b.buildFuture();})
+                        .executes(ctx->history(ctx,plugin,"export",ArgsCompat.getString(ctx,"what"),""))
+                        .then(Commands.argument("duration",ArgsCompat.word())
+                                .executes(ctx->history(ctx,plugin,"export",ArgsCompat.getString(ctx,"what"),ArgsCompat.getString(ctx,"duration"))))))
                 .then(Commands.literal("reload").executes(ctx->{
                     plugin.reload();
                     ctx.getSource().sendSystemMessage(plugin.messages().get("reload",true));
@@ -90,7 +89,7 @@ final class FabricCommand{
 
     private static int info(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){
         final FabricMessages m=plugin.messages();
-        final ServerPlayer p=ctx.getSource().getServer().getPlayerList().getPlayerByName(StringArgumentType.getString(ctx,"player"));
+        final ServerPlayer p=ctx.getSource().getServer().getPlayerList().getPlayerByName(ArgsCompat.getString(ctx,"player"));
         if(p==null){
             ctx.getSource().sendSystemMessage(m.get("player-not-found",true));
             return 0;
@@ -106,7 +105,7 @@ final class FabricCommand{
 
     private static int list(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){
         final FabricMessages m=plugin.messages();
-        final String query=StringArgumentType.getString(ctx,"client").toLowerCase(Locale.ROOT);
+        final String query=ArgsCompat.getString(ctx,"client").toLowerCase(Locale.ROOT);
         final List<String> names=new ArrayList<>();
         for(final ServerPlayer p:ctx.getSource().getServer().getPlayerList().getPlayers()){
             final boolean bedrock=query.equals("bedrock")&&FabricDetector.isBedrock(p);
@@ -119,7 +118,7 @@ final class FabricCommand{
 
     private static int mods(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){
         final FabricMessages m=plugin.messages();
-        final ServerPlayer p=ctx.getSource().getServer().getPlayerList().getPlayerByName(StringArgumentType.getString(ctx,"player"));
+        final ServerPlayer p=ctx.getSource().getServer().getPlayerList().getPlayerByName(ArgsCompat.getString(ctx,"player"));
         if(p==null){
             ctx.getSource().sendSystemMessage(m.get("player-not-found",true));
             return 0;
@@ -133,7 +132,7 @@ final class FabricCommand{
     private static int test(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){
         final FabricMessages m=plugin.messages();
         final Settings st=plugin.settings();
-        final String[] args=StringArgumentType.getString(ctx,"args").trim().split("\\s+");
+        final String[] args=ArgsCompat.getString(ctx,"args").trim().split("\\s+");
         final String brand=args[0];
         final List<String> mods=args.length>1?Arrays.asList(Arrays.copyOfRange(args,1,args.length)):List.of();
         final Set<String> ns=new HashSet<>();
@@ -204,7 +203,7 @@ final class FabricCommand{
             ctx.getSource().sendSystemMessage(m.get("probe-unavailable",true));
             return 0;
         }
-        final ServerPlayer p=ctx.getSource().getServer().getPlayerList().getPlayerByName(StringArgumentType.getString(ctx,"player"));
+        final ServerPlayer p=ctx.getSource().getServer().getPlayerList().getPlayerByName(ArgsCompat.getString(ctx,"player"));
         if(p==null){
             ctx.getSource().sendSystemMessage(m.get("player-not-found",true));
             return 0;

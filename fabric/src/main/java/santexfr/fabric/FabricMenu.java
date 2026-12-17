@@ -184,6 +184,8 @@ final class FabricMenu extends ChestMenu{
     }
 
     private void handle(@NotNull ServerPlayer viewer,int slot){
+        //Menu fermé ou remplacé entre le clic et son traitement : on ne rouvre rien
+        if(viewer.containerMenu!=this)return;
         switch(type){
             case MAIN->{
                 if(slot==SLOT_PREVIOUS)openMain(viewer,page-1);

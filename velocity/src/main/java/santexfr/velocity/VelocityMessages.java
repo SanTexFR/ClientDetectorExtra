@@ -21,14 +21,15 @@ public final class VelocityMessages implements HistoryViews.Messages{
     private static final MiniMessage MM=MiniMessage.miniMessage();
 
     private final ClientDetectorVelocity plugin;
-    private final Map<String,Object> messages=new HashMap<>();
+    //Remplacée d'un bloc au rechargement : les threads qui lisent pendant un reload voient l'ancienne ou la nouvelle
+    private volatile Map<String,Object> messages=Map.of();
 
     VelocityMessages(@NotNull ClientDetectorVelocity plugin){
         this.plugin=plugin;
     }
 
     void load(String language){
-        messages.clear();
+        final Map<String,Object> messages=new HashMap<>();
         final String lang=language==null?"fr":language.toLowerCase(Locale.ROOT);
         final String resource=List.of(LANGUAGES).contains(lang)?lang:"fr";
         //Valeurs du jar d'abord : un ancien fichier de langue reçoit ainsi les nouvelles clés
@@ -49,6 +50,7 @@ public final class VelocityMessages implements HistoryViews.Messages{
         }catch(IOException|RuntimeException e){
             plugin.logger().warning("Impossible de lire les fichiers de langue : "+e.getMessage());
         }
+        this.messages=messages;
     }
 
     private static Map<String,Object> section(Reader reader){

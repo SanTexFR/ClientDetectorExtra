@@ -30,6 +30,10 @@ public final class Webhooks{
                             @NotNull Map<String,String> colors,@NotNull Function<String,String> messages){
         if(url.isEmpty())return;
         final Settings st=Platform.get().settings();
+        //Les valeurs viennent en partie du client (brand, mods) : pas de mention Discord possible
+        final Map<String,String> safe=new LinkedHashMap<>();
+        for(final Map.Entry<String,String> e:values.entrySet())safe.put(e.getKey(),e.getValue()==null?"":Sanitize.forDiscord(e.getValue()));
+        values=safe;
         final String player=values.getOrDefault("player","?");
         final String mention=st.webhookMentionOn.contains(type)?st.webhookMention:"";
 

@@ -35,6 +35,14 @@ class RuleTest{
     }
 
     @Test
+    void invalidPatternsNeverMatchEveryone(){
+        assertNull(rule("brand",List.of("regex:(foo"),"punish",true),"regex invalide : règle ignorée");
+        assertNull(rule("brand",List.of(""),"punish",true),"motif vide : règle ignorée");
+        assertNull(rule("brand-not",List.of("regex:[a-"),"punish",true));
+        assertNull(rule("mods",List.of("")));
+    }
+
+    @Test
     void whitelistWithBrandNot(){
         final Rule r=rule("brand-not",List.of("vanilla","fabric"));
         assertNull(r.match(ctx("fabric",Set.of(),List.of())));

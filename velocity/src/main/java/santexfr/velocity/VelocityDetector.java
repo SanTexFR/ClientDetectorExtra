@@ -20,6 +20,7 @@ import santexfr.common.rules.RuleContext;
 import santexfr.common.rules.RuleEngine;
 
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -44,12 +45,15 @@ public final class VelocityDetector{
 
     @Subscribe
     public void onBrand(PlayerClientBrandEvent e){
-        final Player p=e.getPlayer();
-        final String brand=e.getBrand();
+        handleBrand(e.getPlayer(),Sanitize.brand(e.getBrand()));
+    }
+
+    private void handleBrand(@NotNull Player p,@NotNull String brand){
         final String previous=brands.put(p.getUniqueId(),brand);
         plugin.debug("Brand reçu de "+p.getUsername()+" : \""+brand+"\"");
 
-        if(previous!=null){
+        //Brand vide : posé par défaut si le client n'a rien envoyé à temps ; le vrai brand compte comme le premier
+        if(previous!=null&&!previous.isEmpty()){
             //Changement de client en pleine session
             if(!previous.equals(brand)){
                 broadcast(plugin.messages().get("alert-ingame-change",true,"%player%",p.getUsername(),"%old%",previous,"%new%",brand));
@@ -73,14 +77,16 @@ public final class VelocityDetector{
 
     @Subscribe
     public void onChannels(PlayerChannelRegisterEvent e){
-        final Set<String> set=namespaces.computeIfAbsent(e.getPlayer().getUniqueId(),k->ConcurrentHashMap.newKeySet());
-        for(final ChannelIdentifier id:e.getChannels()){
-            final String channel=id.getId();
-            final int idx=channel.indexOf(':');
-            final String ns=(idx>0?channel.substring(0,idx):channel).toLowerCase(Locale.ROOT);
-            plugin.debug("Canal enregistré par "+e.getPlayer().getUsername()+" : "+channel);
-            if(!ns.equals("minecraft"))set.add(ns);
-        }
+        for(final ChannelIdentifier id:e.getChannels())addChannel(e.getPlayer(),id.getId());
+    }
+
+    private void addChannel(@NotNull Player p,@NotNull String channel){
+        if(!plugin.settings().modsEnabled)return;
+        final int idx=channel.indexOf(':');
+        final String ns=(idx>0?channel.substring(0,idx):channel).toLowerCase(Locale.ROOT);
+        if(ProxyProtocol.isInternalNamespace(ns))return;
+        if(namespaces.computeIfAbsent(p.getUniqueId(),k->ConcurrentHashMap.newKeySet()).add(ns))
+            plugin.debug("Canal enregistré par "+p.getUsername()+" : "+channel);
     }
 
     @Subscribe
@@ -89,15 +95,24 @@ public final class VelocityDetector{
         brands.remove(id);
         namespaces.remove(id);
         VerdictStore.clear(id);
+        Punisher.clear(id);
         RuleEngine.clear(id);
     }
 
     /** Demandes des serveurs (canal clientdetector:main). Jamais acceptées d'un joueur, et jamais relayées. */
     @Subscribe
     public void onPluginMessage(PluginMessageEvent e){
+        //Canaux déclarés par le client en phase de configuration : on les note, le message suit son cours
+        if(e.getIdentifier().equals(ClientDetectorVelocity.REGISTER)){
+            if(e.getSource() instanceof Player p)
+                for(final String channel:new String(e.getData(),StandardCharsets.UTF_8).split("\0"))
+                    if(!channel.isBlank())addChannel(p,channel);
+            return;
+        }
         if(!e.getIdentifier().equals(ClientDetectorVelocity.CHANNEL))return;
         e.setResult(PluginMessageEvent.ForwardResult.handled());
-        if(!(e.getSource() instanceof ServerConnection server))return;
+        //Un vrai message serveur -> proxy vise toujours la connexion d'un joueur
+        if(!(e.getSource() instanceof ServerConnection server)||!(e.getTarget() instanceof Player))return;
 
         final ProxyProtocol.Message message=ProxyProtocol.decode(e.getData());
         if(message==null)return;
@@ -178,11 +193,24 @@ public final class VelocityDetector{
         broadcast(plugin.messages().get("alert-unknown-namespace",true,"%player%",p.getUsername(),"%mods%",String.join(", ",names)));
     }
 
+    /** Le client n'a envoyé aucun brand quelques secondes après sa connexion : évalué avec un brand vide. */
+    void onNoBrand(@NotNull Player p){
+        if(brands.containsKey(p.getUniqueId()))return;
+        handleBrand(p,"");
+    }
+
+    /** Canaux pris en compte par les règles : sans ceux ignorés dans la config (mods.ignored). */
+    private @NotNull Set<String> ruleNamespaces(@NotNull UUID id){
+        final Set<String> out=new HashSet<>(namespaces.getOrDefault(id,Set.of()));
+        out.removeAll(plugin.settings().modsIgnored);
+        return out;
+    }
+
     //RÈGLES
 
     /** Ce qu'on sait du joueur pour les règles. */
     public @NotNull RuleContext context(@NotNull Player p){
-        return new RuleContext(brand(p),isBedrock(p),Set.copyOf(namespaces.getOrDefault(p.getUniqueId(),Set.of())),
+        return new RuleContext(brand(p),isBedrock(p),ruleNamespaces(p.getUniqueId()),
                 mods(p),null);
     }
 
@@ -361,7 +389,7 @@ public final class VelocityDetector{
 
     /** Mods détectés (canaux hors liste ignorée). */
     public @NotNull List<String> mods(@NotNull Player p){
-        final Set<String> ignored=new HashSet<>(plugin.config().getStringList("mods.ignored"));
+        final Set<String> ignored=plugin.settings().modsIgnored;
         final List<String> list=new ArrayList<>();
         for(final String ns:namespaces.getOrDefault(p.getUniqueId(),Set.of()))if(!ignored.contains(ns))list.add(ns);
         Collections.sort(list);
@@ -384,6 +412,17 @@ public final class VelocityDetector{
     private boolean floodgateResolved;
 
     public boolean isBedrock(@NotNull Player p){
+        resolveFloodgate();
+        if(floodgateCheck!=null){
+            try{
+                return (boolean)floodgateCheck.invoke(floodgate,p.getUniqueId());
+            }catch(Throwable ignored){}
+        }
+        return p.getUniqueId().getMostSignificantBits()==0;
+    }
+
+    /** Résolu une seule fois, sous verrou : plusieurs threads peuvent demander en même temps. */
+    private synchronized void resolveFloodgate(){
         if(!floodgateResolved){
             floodgateResolved=true;
             if(plugin.proxy().getPluginManager().isLoaded("floodgate")){
@@ -394,11 +433,5 @@ public final class VelocityDetector{
                 }catch(Throwable ignored){}
             }
         }
-        if(floodgateCheck!=null){
-            try{
-                return (boolean)floodgateCheck.invoke(floodgate,p.getUniqueId());
-            }catch(Throwable ignored){}
-        }
-        return p.getUniqueId().getMostSignificantBits()==0;
     }
 }

@@ -1,6 +1,7 @@
 package santexfr.utils;
 
 import santexfr.common.DiscordWebhook;
+import santexfr.common.Sanitize;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -36,14 +37,16 @@ public final class WebhookNotifier{
         if(!inst.isWebhookEnabled())return;
         final Settings st=inst.getSettings();
 
-        final Map<String,String> all=new HashMap<>(values);
+        //Valeurs en partie fournies par le client (brand, mods) : aucune mention Discord possible
+        final Map<String,String> all=new HashMap<>();
+        values.forEach((k,v)->all.put(k,v==null?"":Sanitize.forDiscord(v)));
         all.putIfAbsent("player",p.getName());
         all.putIfAbsent("uuid",p.getUniqueId().toString());
         final String brand=DetectorManager.getBrandOf(p);
-        all.putIfAbsent("client",brand!=null?brand:ClientDetectorExtra.getApi().getClientBrand(p));
+        all.putIfAbsent("client",Sanitize.forDiscord(brand!=null?brand:ClientDetectorExtra.getApi().getClientBrand(p)));
         all.putIfAbsent("bedrock",strip(inst.yesNo(ClientDetectorExtra.getApi().isBedrock(p))));
         final List<String> mods=ModChannelListener.getModsDisplay(p);
-        all.putIfAbsent("mods",mods.isEmpty()?"-":String.join(", ",mods));
+        all.putIfAbsent("mods",mods.isEmpty()?"-":Sanitize.forDiscord(String.join(", ",mods)));
         all.putIfAbsent("mods-count",String.valueOf(mods.size()));
         all.putIfAbsent("verdict",strip(Verdicts.display(p)));
 

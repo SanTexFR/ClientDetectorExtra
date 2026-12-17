@@ -6,6 +6,7 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
+import santexfr.common.Sanitize;
 import santexfr.api.ClientDetectorAPI;
 import santexfr.api.HistoryEntry;
 
@@ -46,8 +47,8 @@ public class ClientDetectorProvider implements ClientDetectorAPI{
     }
 
     public@NotNull String getClientBrand(@NotNull Player p){
-        final String brand=p.getClientBrandName();
-        return(brand!=null)?brand:"Unknown";
+        final String brand=Sanitize.brand(p.getClientBrandName());
+        return brand.isEmpty()?"Unknown":brand;
     }
 
     public@NotNull List<@NotNull Player>getPlayersByClientBrand(@NotNull String brand){
@@ -89,6 +90,7 @@ public class ClientDetectorProvider implements ClientDetectorAPI{
     public @NotNull CompletableFuture<List<HistoryEntry>> getHistory(@NotNull String playerName,int limit){
         final HistoryManager history=ClientDetectorExtra.getInstance().getHistoryManager();
         if(history==null)return CompletableFuture.completedFuture(Collections.emptyList());
-        return CompletableFuture.supplyAsync(()->history.getHistory(playerName,limit));
+        //Requête bloquante : sur le planificateur async du plugin, pas sur le pool commun de Java
+        return CompletableFuture.supplyAsync(()->history.getHistory(playerName,limit),ClientDetectorExtra.getInstance()::runAsync);
     }
 }

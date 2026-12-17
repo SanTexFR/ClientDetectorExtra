@@ -45,6 +45,8 @@ public final class FabricSignProbe{
     private static final Map<UUID,Pending> pending=new ConcurrentHashMap<>();
     private static final Map<UUID,Run> runs=new ConcurrentHashMap<>();
     private static final Map<UUID,Long> lastProbe=new ConcurrentHashMap<>();
+    private static final Map<UUID,Object> sessions=new ConcurrentHashMap<>();
+    private static final Set<UUID> secondPassPending=ConcurrentHashMap.newKeySet();
 
     private FabricSignProbe(){}
 
@@ -59,19 +61,24 @@ public final class FabricSignProbe{
             final ServerPlayer still=FabricDetector.player(id);
             if(still!=null)start(still,null,false);
         },Math.max(1,st.signProbeDelaySeconds)*1000L);
-        if(st.signProbeRecheckMinutes>0)scheduleRecheck(id,st.signProbeRecheckMinutes*60_000L);
+        //Jeton de session : une boucle de re-vérification d'une connexion précédente s'arrête d'elle-même
+        final Object session=new Object();
+        sessions.put(id,session);
+        if(st.signProbeRecheckMinutes>0)scheduleRecheck(id,session,st.signProbeRecheckMinutes*60_000L);
     }
 
-    private static void scheduleRecheck(@NotNull UUID id,long periodMs){
+    private static void scheduleRecheck(@NotNull UUID id,@NotNull Object session,long periodMs){
         ClientDetectorFabric.get().runLater(()->{
             final ServerPlayer p=FabricDetector.player(id);
-            if(p==null)return;
+            if(p==null||sessions.get(id)!=session)return;
             if(ClientDetectorFabric.get().settings().signProbeEnabled)start(p,null,false);
-            scheduleRecheck(id,periodMs);
+            scheduleRecheck(id,session,periodMs);
         },periodMs);
     }
 
     static void onQuit(@NotNull UUID id){
+        sessions.remove(id);
+        secondPassPending.remove(id);
         pending.remove(id);
         runs.remove(id);
         lastProbe.remove(id);
@@ -79,7 +86,7 @@ public final class FabricSignProbe{
 
     /** Lance une sonde complète (sur le thread du serveur). */
     static void start(@NotNull ServerPlayer p,@Nullable CommandSourceStack requester,boolean secondPass){
-        if(runs.containsKey(p.getUUID()))return;
+        if(runs.containsKey(p.getUUID())||(!secondPass&&secondPassPending.contains(p.getUUID())))return;
         final List<String> keys=new ArrayList<>(ClientDetectorFabric.get().settings().signProbeKeys.keySet());
         if(keys.isEmpty())return;
         final Run run=new Run(requester,secondPass);
@@ -124,8 +131,8 @@ public final class FabricSignProbe{
         //Pas de réponse : client qui bloque la technique
         plugin.runLater(()->{
             final Pending still=pending.get(id);
-            if(still==null||!still.nonce().equals(nonce))return;
-            pending.remove(id);
+            //Retrait atomique : si la réponse du client arrive au même moment, un seul des deux la traite
+            if(still==null||!still.nonce().equals(nonce)||!pending.remove(id,still))return;
             run.protectedClient=true;
             final ServerPlayer target=FabricDetector.player(id);
             if(target==null)return;
@@ -151,7 +158,8 @@ public final class FabricSignProbe{
         final Pending probe=pending.get(p.getUUID());
         if(probe==null||!probe.pos().equals(pos))return false;
         if(lines.size()<4||!lines.get(3).trim().equals(probe.nonce()))return true;
-        pending.remove(p.getUUID());
+        //Retrait atomique : le délai d'attente a peut-être déjà traité ce panneau
+        if(!pending.remove(p.getUUID(),probe))return true;
         final Run run=runs.get(p.getUUID());
         if(run==null)return true;
 
@@ -165,7 +173,7 @@ public final class FabricSignProbe{
                 final String key=probe.keys().get(i);
                 final String reply=lines.get(i+1).trim();
                 if(!reply.isEmpty()&&!reply.equals(rawKey(key))){
-                    run.detected.add(plugin.settings().signProbeKeys.get(key));
+                    run.detected.add(plugin.settings().signProbeKeys.getOrDefault(key,rawKey(key)));
                     plugin.debug("Sonde panneau : "+p.getPlainTextName()+" a répondu \""+reply+"\" pour "+key);
                 }
             }
@@ -195,7 +203,9 @@ public final class FabricSignProbe{
         if(run.protectedClient){
             if(!run.secondPass&&plugin.settings().signProbeDoubleCheck){
                 final UUID id=p.getUUID();
+                secondPassPending.add(id);
                 plugin.runLater(()->{
+                    secondPassPending.remove(id);
                     final ServerPlayer still=FabricDetector.player(id);
                     if(still!=null)start(still,run.requester,true);
                 },2000L);

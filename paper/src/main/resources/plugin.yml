@@ -10,3 +10,13 @@ commands:
   clientdetector:
     description: Commande principale du plugin.
     aliases: [cdetect]
+permissions:
+  clientdetector.admin:
+    description: Commandes, alertes et GUI de ClientDetectorExtra.
+    default: op
+  clientdetector.bypass.blacklist:
+    description: Ignore les règles et sanctions (staff, développeurs).
+    default: false
+  clientdetector.bypass.probe:
+    description: Exclut le joueur de la sonde par panneau.
+    default: false

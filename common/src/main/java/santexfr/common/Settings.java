@@ -25,6 +25,8 @@ public final class Settings{
     //RÈGLES
     /** Règles de détection, dans l'ordre de la config. */
     public final List<Rule> rules;
+    /** Noms des règles ignorées car invalides (à signaler dans la console). */
+    public final List<String> invalidRules=new ArrayList<>();
 
     //HISTORY
     public final boolean historyEnabled;
@@ -101,6 +103,7 @@ public final class Settings{
         for(final Map<?,?> map:c.getMapList("rules")){
             final Rule rule=Rule.parse(map);
             if(rule!=null)parsed.add(rule);
+            else invalidRules.add(String.valueOf(map.get("name")));
         }
         rules=List.copyOf(parsed);
 

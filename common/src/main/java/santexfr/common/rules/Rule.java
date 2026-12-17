@@ -77,6 +77,10 @@ public final class Rule{
 
         brandMatchers=matchers(brand);
         brandNotMatchers=matchers(brandNot);
+        //Un motif invalide (regex mal écrite, texte vide) ne doit jamais faire correspondre la règle à tout le monde
+        if(brandMatchers.size()!=brand.size()||brandNotMatchers.size()!=brandNot.size())
+            throw new IllegalArgumentException("motif de brand invalide dans la règle "+name);
+        if(mods.stream().anyMatch(String::isEmpty))throw new IllegalArgumentException("mod vide dans la règle "+name);
         anyGlobs=globs(channelsAny);
         allGlobs=globs(channelsAll);
         noneGlobs=globs(channelsNone);

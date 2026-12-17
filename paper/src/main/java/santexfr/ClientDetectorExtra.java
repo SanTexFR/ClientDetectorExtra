@@ -130,11 +130,18 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
     /** Ouvre l'historique (SQLite/MySQL) si activé, avec l'écriture groupée et le nettoyage. */
     private void startHistory(){
         if(!settings.historyEnabled)return;
-        final HistoryManager hm=new HistoryManager(this);
-        if(!hm.init())return;
-        historyManager=hm;
-        //Écritures groupées : la file d'attente est vidée toutes les 3 secondes
-        flushTask=getServerImplementation().async().runAtFixedRate(hm::flush,60L,60L);
+        //Connexion à la base hors du thread du serveur (jusqu'à 5 s si MySQL ne répond pas)
+        getServerImplementation().async().runNow(()->{
+            final HistoryManager hm=new HistoryManager(this);
+            if(!hm.init())return;
+            historyManager=hm;
+            //Écritures groupées : la file d'attente est vidée toutes les 3 secondes
+            flushTask=getServerImplementation().async().runAtFixedRate(hm::flush,60L,60L);
+            startRetention(hm);
+        });
+    }
+
+    private void startRetention(@NotNull HistoryManager hm){
         if(settings.historyRetentionDays>0){
             final int days=settings.historyRetentionDays;
             getServerImplementation().async().runNow(()->{

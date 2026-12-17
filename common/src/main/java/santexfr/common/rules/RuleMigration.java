@@ -73,6 +73,14 @@ public final class RuleMigration{
         rules.add(variant);
 
         rules.add(rule("hider-mods",true,"mods",c.getStringList("detection.hider-mods"),"suspect",false,"Hider mod"));
+        //Nouvelle en 1.5.0 : client qui bloque la sonde par panneau (seulement si la sonde est activée)
+        final Map<String,Object> probe=new LinkedHashMap<>();
+        probe.put("name","probe-protected");
+        probe.put("probe","protected");
+        probe.put("verdict","protected");
+        probe.put("alert",false);
+        probe.put("reason","Blocks the sign probe");
+        rules.add(probe);
         //Une règle sans aucun motif correspondrait à tout le monde : on retire celles dont la liste est vide
         rules.removeIf(r->r.containsKey("brand")&&((List<?>)r.get("brand")).isEmpty()
                 ||r.containsKey("brand-not")&&((List<?>)r.get("brand-not")).isEmpty()&&!r.containsKey("brand")
