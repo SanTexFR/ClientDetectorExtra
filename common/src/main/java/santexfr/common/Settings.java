@@ -1,10 +1,9 @@
 package santexfr.common;
 
 import org.jetbrains.annotations.NotNull;
+import santexfr.common.rules.Rule;
 
 import java.util.*;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /** Valeurs de config.yml lues une seule fois au chargement / reload, pour ne pas relire la config à chaque joueur. */
 public final class Settings{
@@ -22,6 +21,10 @@ public final class Settings{
     public final int repeatKicks;
     public final int repeatWithinMinutes;
     public final List<String> repeatActions;
+
+    //RÈGLES
+    /** Règles de détection, dans l'ordre de la config. */
+    public final List<Rule> rules;
 
     //HISTORY
     public final boolean historyEnabled;
@@ -43,12 +46,8 @@ public final class Settings{
 
     //BLACKLIST
     public final boolean blacklistEnabled;
-    public final boolean whitelistMode;
     public final boolean observeOnly;
     public final int kickDelaySeconds;
-    public final List<String> allowedBrands;
-    public final List<String> restrictedBrands;
-    public final List<String> restrictedMods;
     public final List<String> actions;
 
     //GRADUATED
@@ -60,22 +59,12 @@ public final class Settings{
     public final boolean alertUnknownClient;
 
     //DETECTION AVANCÉE
-    public final boolean spoofCheck;
-    public final boolean punishSpoof;
-    /** regex du brand -> nom du client qui l'imite */
-    public final LinkedHashMap<Pattern,String> spoofBrands;
-    public final boolean requireChannels;
-    /** mot-clé du brand -> espaces de noms dont au moins un doit être enregistré */
-    public final LinkedHashMap<String,List<String>> requiredChannels;
     public final boolean signProbeEnabled;
     public final int signProbeRecheckMinutes;
     public final boolean signProbeDoubleCheck;
     public final boolean probeOnAnticheatFlag;
     public final List<String> anticheatEvents;
     public final int anticheatCooldownMinutes;
-    public final boolean geyserCheck;
-    public final boolean blankBrandCheck;
-    public final List<String> hiderMods;
     public final boolean alertUnknownNamespaces;
     /** espace de noms -> nom lisible du mod (mods légitimes connus) */
     public final Map<String,String> knownMods;
@@ -108,6 +97,13 @@ public final class Settings{
         repeatWithinMinutes=Math.max(1,c.getInt("blacklist.repeat-offender.within-minutes",10));
         repeatActions=List.copyOf(c.getStringList("blacklist.repeat-offender.actions"));
 
+        final List<Rule> parsed=new ArrayList<>();
+        for(final Map<?,?> map:c.getMapList("rules")){
+            final Rule rule=Rule.parse(map);
+            if(rule!=null)parsed.add(rule);
+        }
+        rules=List.copyOf(parsed);
+
         historyEnabled=c.getBoolean("history.enabled",true);
         historyMysql="mysql".equalsIgnoreCase(c.getString("history.storage","sqlite"));
         mysqlHost=c.getString("history.mysql.host","localhost");
@@ -125,12 +121,8 @@ public final class Settings{
         modsIgnored=lowerSet(c.getStringList("mods.ignored"));
 
         blacklistEnabled=c.getBoolean("blacklist.enabled",false);
-        whitelistMode=c.getString("blacklist.mode","blacklist").equalsIgnoreCase("whitelist");
         observeOnly=c.getBoolean("blacklist.observe-only",false);
         kickDelaySeconds=Math.max(0,c.getInt("blacklist.kick-delay-seconds",0));
-        allowedBrands=lowerList(c.getStringList("blacklist.allowed-brands"));
-        restrictedBrands=lowerList(c.getStringList("blacklist.restricted-brands"));
-        restrictedMods=lowerList(c.getStringList("blacklist.restricted-mods"));
         actions=List.copyOf(c.getStringList("blacklist.actions"));
 
         graduatedEnabled=c.getBoolean("blacklist.graduated.enabled",false);
@@ -151,32 +143,12 @@ public final class Settings{
             final List<String> f=lowerList(c.getStringList("webhooks.embed.fields."+type));
             if(!f.isEmpty())embedFields.put(type,f);
         }
-        spoofCheck=c.getBoolean("detection.spoof-check",true);
-        punishSpoof=c.getBoolean("detection.punish-spoof",false);
-        spoofBrands=new LinkedHashMap<>();
-        for(final String line:c.getStringList("detection.spoof-brands")){
-            final int eq=line.lastIndexOf('=');
-            final String regex=(eq>0?line.substring(0,eq):line).trim();
-            try{
-                spoofBrands.put(Pattern.compile(regex,Pattern.CASE_INSENSITIVE),eq>0?line.substring(eq+1).trim():regex);
-            }catch(PatternSyntaxException ignored){}
-        }
-        requireChannels=c.getBoolean("detection.require-channels.enabled",false);
-        requiredChannels=new LinkedHashMap<>();
-        for(final String line:c.getStringList("detection.require-channels.rules")){
-            final int eq=line.indexOf('=');
-            if(eq<=0)continue;
-            requiredChannels.put(line.substring(0,eq).trim().toLowerCase(),lowerList(Arrays.asList(line.substring(eq+1).split(","))));
-        }
         signProbeEnabled=c.getBoolean("detection.sign-probe.enabled",false);
         signProbeRecheckMinutes=Math.max(0,c.getInt("detection.sign-probe.recheck-minutes",0));
         signProbeDoubleCheck=c.getBoolean("detection.sign-probe.double-check",true);
         probeOnAnticheatFlag=c.getBoolean("detection.sign-probe.on-anticheat-flag.enabled",true);
         anticheatEvents=List.copyOf(c.getStringList("detection.sign-probe.on-anticheat-flag.events"));
         anticheatCooldownMinutes=Math.max(1,c.getInt("detection.sign-probe.on-anticheat-flag.cooldown-minutes",10));
-        geyserCheck=c.getBoolean("detection.fake-geyser-check",true);
-        blankBrandCheck=c.getBoolean("detection.blank-brand-check",true);
-        hiderMods=lowerList(c.getStringList("detection.hider-mods"));
         alertUnknownNamespaces=c.getBoolean("detection.alert-unknown-namespaces",true);
         knownMods=new HashMap<>();
         for(final String line:c.getStringList("detection.known-mods")){
