@@ -1,0 +1,206 @@
+# ClientDetectorExtra pour Fabric (mod serveur). Config dans config/clientdetectorextra/.
+# Derrière un proxy Velocity avec ClientDetectorExtra, mets blacklist.ban.plugin: proxy pour confier les bans au proxy.
+debug: false
+permission: "clientdetector.admin"
+notify-console: true
+notify-admin: true
+
+# Langue des messages : fr, en, es, de ou pt (fichiers dans config/clientdetectorextra/lang/)
+language: fr
+
+# Noms affichés pour les clients (stats, GUI, API getBaseBrand).
+# Si le brand du joueur contient le mot-clé (à gauche), le nom à droite est utilisé. Le premier qui correspond gagne.
+brand-aliases:
+  lunar: "Lunar Client"
+  fabric: "Fabric"
+  forge: "Forge"
+  geyser: "Bedrock Edition"
+  bedrock: "Bedrock Edition"
+  vanilla: "Vanilla"
+  optifine: "OptiFine"
+  labymod: "LabyMod"
+  feather: "Feather Client"
+  badlion: "Badlion Client"
+  meteor: "Meteor Client"
+
+detection:
+  # Noms lisibles des mods légitimes connus ("namespace=Nom")
+  known-mods:
+    - "lunar=Lunar Client"
+    - "lunarclient=Lunar Client"
+    - "apollo=Lunar Client"
+    - "feather=Feather Client"
+    - "labymod=LabyMod"
+    - "labymod3=LabyMod"
+    - "badlion=Badlion Client"
+    - "essential=Essential"
+    - "replaymod=Replay Mod"
+    - "xaerominimap=Xaero's Minimap"
+    - "xaeroworldmap=Xaero's World Map"
+    - "voicechat=Simple Voice Chat"
+    - "fabric=Fabric API"
+    - "c=Fabric API"
+    - "forge=Forge"
+    - "fml=Forge"
+
+mods:
+  # Espaces de noms ignorés dans les mods détectés
+  ignored:
+    - "minecraft"
+    - "bungeecord"
+    - "velocity"
+
+webhooks:
+  enabled: false # Mets ton URL puis passe à true
+  url: "https://discord.com/api/webhooks/..."
+  alert-bedrock: true
+  all-clients: true # Si true, ignore la liste et alerte pour tout le monde
+  alert-brands:
+    - "forge"
+    - "fabric"
+  alert-client-change: true # Alerte Discord quand un joueur change de client
+  alert-blacklist: true # Alerte Discord quand la blacklist se déclenche (action NOTIFY)
+  alert-unknown-client: true # Alerte Discord pour un client jamais vu
+  # Mention ajoutée aux alertes choisies, ex : "<@&ID_DU_ROLE>" ou "@here" (vide = aucune)
+  mention: ""
+  mention-on:
+    - "blacklist"
+    - "unknown"
+  embed:
+    enabled: true # Messages en embed (couleurs, avatar, champs) au lieu de texte brut
+    avatar-url: "https://mc-heads.net/avatar/%player%/64" # Laisse vide pour ne pas afficher d'avatar
+    colors:
+      join: "#55FFFF"
+      change: "#FFAA00"
+      blacklist: "#FF5555"
+      unknown: "#AA55FF"
+    # Champs affichés dans chaque type d'embed, dans l'ordre.
+    # Disponibles : player, uuid, client, bedrock, mods, mods-count
+    # + change : old, new | blacklist : reason, strike | verdict
+    fields:
+      join: ["player", "client", "bedrock", "mods"]
+      change: ["player", "old", "new"]
+      blacklist: ["player", "reason", "strike", "mods"]
+      unknown: ["player", "client", "mods"]
+
+# Règles de détection : chaque règle a des conditions (toutes doivent être vraies) et une conséquence.
+# Conditions disponibles (toutes optionnelles) :
+#   brand: ["mot-clé", "regex:^exact$"]   le brand contient un mot-clé, ou correspond à la regex
+#   brand-not: [...]                      le brand ne correspond à aucun motif (pour faire une whitelist)
+#   channels-any / channels-all / channels-none: ["fabric*"]   canaux du client (joker *)
+#   no-channels: true                     le client n'enregistre aucun canal
+#   mods: ["xray"]                        mods détectés (canaux + sonde par panneau)
+#   probe: detected | protected | clean   résultat de la sonde par panneau
+#   bedrock: true | false
+# Conséquence :
+#   verdict: clean | protected | suspect | cheat
+#   punish: true   applique les actions de la blacklist (actions, sanctions graduées, récidive)
+#   alert: true    prévient le staff (si punish est false ; avec punish, c'est l'action NOTIFY qui prévient)
+#   reason: "texte affiché dans les alertes et le verdict"
+# Teste tes règles avec /cdetect test <brand> [mods...]
+rules:
+  - name: "cheat-clients"
+    brand: ["meteor", "wurst", "cheat", "liquidbounce", "impact", "aristois", "future", "inertia", "sigma"]
+    verdict: cheat
+    punish: true
+    reason: "Client de triche"
+  - name: "cheat-mods"
+    mods: ["wurst", "meteor", "liquidbounce", "thunderhack", "aristois", "bleachhack", "coffee client", "lumina", "killaura", "xray", "chestesp", "trouser streak", "glazed", "ui utils"]
+    verdict: cheat
+    punish: true
+    reason: "Mod interdit"
+  # Whitelist : seuls ces clients sont autorisés (désactivée par défaut)
+  - name: "whitelist"
+    enabled: false
+    brand-not: ["vanilla", "fabric", "forge", "lunarclient"]
+    verdict: cheat
+    punish: true
+    reason: "Client non autorisé"
+  # Un client vanilla n'enregistre aucun canal : "vanilla" avec des canaux = faux brand
+  - name: "fake-vanilla"
+    brand: ["regex:^(vanilla|minecraft)$"]
+    channels-any: ["*"]
+    verdict: suspect
+    reason: "Faux brand vanilla"
+  # Brands envoyés en dur par des clients de triche pour imiter Lunar
+  - name: "liquidbounce-spoof"
+    brand: ["regex:^lunarclient:v2\\.21\\.33-2612$"]
+    verdict: suspect
+    reason: "Faux Lunar (LiquidBounce)"
+  - name: "thunderhack-spoof"
+    brand: ["regex:^lunarclient:1\\.20\\.(4|1)$"]
+    verdict: suspect
+    reason: "Faux Lunar (ThunderHack)"
+  - name: "cheatbreaker-spoof"
+    brand: ["regex:^CB$"]
+    verdict: suspect
+    reason: "Faux CheatBreaker"
+  # Un brand Lunar/Feather sans ses canaux (désactivées : à tester avant, risque de faux positifs)
+  - name: "fake-lunar"
+    enabled: false
+    brand: ["lunarclient"]
+    channels-none: ["lunar*", "apollo*"]
+    verdict: suspect
+    reason: "Faux Lunar (aucun canal Lunar)"
+  - name: "fake-feather"
+    enabled: false
+    brand: ["feather"]
+    channels-none: ["feather*"]
+    verdict: suspect
+    reason: "Faux Feather (aucun canal Feather)"
+  - name: "fake-geyser"
+    brand: ["geyser"]
+    bedrock: false
+    verdict: suspect
+    reason: "Faux joueur Geyser"
+  - name: "blank-brand"
+    brand: ["regex:^$"]
+    verdict: suspect
+    reason: "Brand vide"
+  - name: "vanilla-variant"
+    brand: ["vanilla"]
+    brand-not: ["regex:^vanilla$"]
+    verdict: suspect
+    reason: "Variante bizarre de vanilla"
+  # Mods faits pour cacher les autres mods
+  - name: "hider-mods"
+    mods: ["opsec", "exploitpreventer", "noexploit"]
+    verdict: suspect
+    reason: "Mod masqueur"
+  # Client qui bloque la sonde par panneau (seulement si la sonde est activée)
+  - name: "probe-protected"
+    probe: protected
+    verdict: protected
+    alert: false
+    reason: "Bloque la sonde par panneau"
+
+blacklist:
+  enabled: true
+  # true : prévient seulement le staff, sans appliquer aucune sanction (pour tester ta config)
+  observe-only: false
+  # Secondes affichées à l'écran du joueur avant un KICK ou un BAN (0 = immédiat)
+  kick-delay-seconds: 5
+  # Comment appliquer l'action BAN
+  ban:
+    # vanilla : liste de bans du serveur (durée gérée)
+    # proxy : confié à ClientDetectorExtra sur Velocity, qui utilise LiteBans/LibertyBans/AdvancedBan du proxy
+    # custom : commandes ci-dessous
+    plugin: vanilla
+    # Durée par défaut (ex : 7d, 12h). Vide = permanent. Une action peut avoir sa propre durée : "BAN:7d:raison"
+    duration: ""
+    custom-command: "ban %player% %reason%"
+    custom-temp-command: "tempban %player% %duration% %reason%"
+  # Sanction automatique si un joueur se fait kick X fois en Y minutes (il se reconnecte en boucle)
+  repeat-offender:
+    enabled: true
+    kicks: 3
+    within-minutes: 10
+    actions:
+      - "NOTIFY"
+      - "BAN:1d:Reconnexions répétées avec un client non autorisé"
+  # Actions déclenchées par une règle avec punish: true
+  # Types disponibles : KICK, BAN, COMMAND (console du serveur), MESSAGE (message au joueur), NOTIFY
+  # Variables : %player%, %brand%
+  actions:
+    - "NOTIFY"
+    - "KICK:<red>Les clients modifiés ne sont pas autorisés sur ce serveur !"

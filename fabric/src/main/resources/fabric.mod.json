@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "clientdetectorextra",
+  "version": "${version}",
+  "name": "ClientDetectorExtra",
+  "description": "Client & mod detection with a rule engine, alerts and punishments (server-side).",
+  "authors": ["SantexFR"],
+  "contact": {
+    "sources": "https://github.com/SanTexFR/ClientDetectorExtra"
+  },
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["santexfr.fabric.ClientDetectorFabric"]
+  },
+  "mixins": ["clientdetectorextra.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${loader}",
+    "minecraft": "${minecraft}",
+    "fabric-api": "*",
+    "java": ">=25"
+  }
+}

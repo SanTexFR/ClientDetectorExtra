@@ -1,3 +1,11 @@
+pluginManagement {
+    repositories {
+        maven("https://maven.fabricmc.net/")
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
 rootProject.name = "ClientDetectorExtra"
 
-include("common", "paper", "velocity", "universal")
+include("common", "paper", "velocity", "fabric", "universal")
