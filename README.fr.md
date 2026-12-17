@@ -48,7 +48,7 @@
 | **Version Java** | Java 21 |
 | **API Minecraft** | Paper / Folia 1.17+ |
 | **Forks Supportés** | Paper, Folia, Canvas, Purpur, Pufferfish |
-| **Proxy** | Velocity 3.4+ |
+| **Proxy** | Velocity 3.4+, BungeeCord / Waterfall |
 | **Fabric** | Minecraft 26.3, Fabric API, Java 25 |
 | **Dépendances Shaded** | `foliascheduler`, `fastboard`, `bStats`, `HikariCP` |
 | **Dépendances Optionnelles** | `PlaceholderAPI`, `Floodgate` |
@@ -168,6 +168,12 @@ L'historique (MySQL), les sanctions graduées, `lookup`, `strikes`, `stats [dur�
 
 ---
 
+## 🔗 BungeeCord / Waterfall
+
+`ClientDetectorExtra-Bungee.jar` (ou le jar universel) fonctionne comme la version Velocity : mêmes règles, alertes, sanctions, historique MySQL, relais des bans, alertes réseau et verdict partagé. Commande : `/cdetectb` (alias `/cdetectv`). BungeeCord ne gère pas MiniMessage nativement : les messages sont convertis en codes couleur classiques (couleurs hexadécimales comprises, les liens cliquables ne sont pas conservés).
+
+---
+
 ## 🌐 Velocity (proxy)
 
 Mets `ClientDetectorExtra-Velocity.jar` (ou le jar universel) dans le dossier `plugins/` de ton Velocity :
@@ -232,7 +238,7 @@ Pour compiler le projet vous-même :
 ```bash
 ./gradlew build
 ```
-Les jars sont dans `paper/build/libs/` (Paper), `velocity/build/libs/` (Velocity), `fabric/build/libs/` (Fabric) et `universal/build/libs/` (compatible partout).
+Les jars sont dans `paper/build/libs/` (Paper), `velocity/build/libs/` (Velocity), `fabric/build/libs/` (Fabric), `bungee/build/libs/` (BungeeCord) et `universal/build/libs/` (compatible partout).
 
 ---
 
