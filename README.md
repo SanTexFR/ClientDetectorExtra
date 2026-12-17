@@ -49,6 +49,7 @@
 | **Java Version** | Java 21 |
 | **Minecraft API** | Paper / Folia 1.17+ |
 | **Supported Forks** | Paper, Folia, Canvas, Purpur, Pufferfish |
+| **Proxy** | Velocity 3.4+ |
 | **Shaded Dependencies** | `foliascheduler`, `fastboard`, `bStats`, `HikariCP` |
 | **Optional Dependencies** | `PlaceholderAPI`, `Floodgate` |
 | **Storage** | SQLite (default) or MySQL (HikariCP pool, batched writes) |
@@ -149,6 +150,18 @@ Other conditions: `brand-not` (whitelist), `no-channels`, `mods` (detected mods)
 
 ---
 
+## 🌐 Velocity (proxy)
+
+Put `ClientDetectorExtra-Velocity.jar` (or the universal jar) in your Velocity `plugins/` folder:
+- **Detection for the whole network**: brand, channels, rules, verdicts, alerts and Discord webhooks, once at the proxy.
+- **Proxy punishments**: `KICK`, `BAN` (LiteBans, LibertyBans or AdvancedBan installed on the proxy), `COMMAND`, `MESSAGE`, `NOTIFY`, repeat offenders and grace delay.
+- **Ban relay**: on your Paper servers, set `blacklist.ban.plugin: proxy` and their bans are applied by the proxy's punishment plugin, network-wide.
+- Commands: `/cdetectv info|list|mods|test|alerts|reload` (permission `clientdetector.admin`).
+
+Not available on the proxy yet: history, graduated punishments, sign probe and GUI (keep the plugin on your Paper servers for those).
+
+---
+
 ## 📜 Commands & Permissions
 
 | Command | Description | Permission |
@@ -197,7 +210,7 @@ Other conditions: `brand-not` (whitelist), `no-channels`, `mods` (detected mods)
 ```bash
 ./gradlew build
 ```
-The jars are in `paper/build/libs/` (Paper) and `universal/build/libs/` (works everywhere).
+The jars are in `paper/build/libs/` (Paper), `velocity/build/libs/` (Velocity) and `universal/build/libs/` (works everywhere).
 
 ---
 
