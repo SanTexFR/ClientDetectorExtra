@@ -4,6 +4,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -60,6 +61,8 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
         reload();
 
         PayloadTypeRegistry.clientboundPlay().register(ProxyPayload.TYPE,ProxyPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ProxyPayload.TYPE,ProxyPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(ProxyPayload.TYPE,(payload,context)->FabricDetector.onProxyMessage(context.player(),payload.data()));
         FabricDetector.register(this);
         //Classe chargée seulement si Text Placeholder API est installé
         if(FabricLoader.getInstance().isModLoaded("placeholder-api")){

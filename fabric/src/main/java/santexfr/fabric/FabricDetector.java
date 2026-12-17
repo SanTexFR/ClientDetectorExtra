@@ -4,7 +4,9 @@ import net.fabricmc.fabric.api.networking.v1.ClientboundConfigurationChannelEven
 import net.fabricmc.fabric.api.networking.v1.ClientboundPlayChannelEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
@@ -81,7 +83,7 @@ public final class FabricDetector{
         },2000L);
         final String brand=brand(p);
         broadcast(plugin.messages().get("player-info",true,"%player%",p.getPlainTextName(),"%brand%",brand,
-                "%is_bedrock%",plugin.messages().plain(isBedrock(p)?"bool-yes":"bool-no")));
+                "%is_bedrock%",plugin.messages().plain(isBedrock(p)?"bool-yes":"bool-no")),false);
         evaluate(p,RuleEngine.Phase.JOIN);
         recordJoin(p,brand);
         FabricSignProbe.onJoin(p);
@@ -89,6 +91,10 @@ public final class FabricDetector{
             final ServerPlayer still=player(id);
             if(still==null)return;
             evaluate(still,RuleEngine.Phase.MODS);
+            if(plugin.settings().alertUnknownNamespaces){
+                final List<String> fresh=KnownNamespaces.register(namespaces.getOrDefault(id,Set.of()));
+                if(!fresh.isEmpty())broadcast(plugin.messages().get("alert-unknown-namespace",true,"%player%",still.getPlainTextName(),"%mods%",String.join(", ",fresh)));
+            }
             joinWebhook(still,brand(still));
         },MODS_DELAY_MS);
     }
@@ -282,7 +288,13 @@ public final class FabricDetector{
     //ALERTES
 
     static void broadcast(@NotNull Component message){
+        broadcast(message,true);
+    }
+
+    /** @param forward true : aussi envoyée au proxy pour le staff des autres serveurs (network.enabled) */
+    static void broadcast(@NotNull Component message,boolean forward){
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
+        if(forward&&plugin.config().getBoolean("network.enabled",false))sendAlertToProxy(message);
         final MinecraftServer server=plugin.server();
         if(server!=null&&plugin.config().getBoolean("notify-admin",true)){
             final String perm=plugin.adminPermission();
@@ -290,6 +302,30 @@ public final class FabricDetector{
                 if(!FabricCommand.alertsDisabled(p.getUUID())&&FabricPermissions.has(p,perm,true))p.sendSystemMessage(message);
         }
         if(plugin.config().getBoolean("notify-console",true))plugin.logger().info(message.getString());
+    }
+
+    /** Envoie une alerte au proxy (JSON Minecraft) via n'importe quel joueur connecté. */
+    private static void sendAlertToProxy(@NotNull Component message){
+        final MinecraftServer server=ClientDetectorFabric.get().server();
+        if(server==null||server.getPlayerList().getPlayers().isEmpty())return;
+        final ServerPlayer carrier=server.getPlayerList().getPlayers().getFirst();
+        final String json=ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE,message).getOrThrow().toString();
+        ServerPlayNetworking.send(carrier,new ProxyPayload(ProxyProtocol.encode(new ProxyProtocol.Message(ProxyProtocol.ALERT,"",json))));
+    }
+
+    /**
+     * Message du proxy (verdict). Un joueur pourrait le forger sur sa propre connexion : il n'est appliqué qu'au
+     * joueur qui l'a envoyé, et seulement si le réseau est activé (le verdict ne fait que monter).
+     */
+    static void onProxyMessage(@NotNull ServerPlayer p,byte[] data){
+        if(!ClientDetectorFabric.get().config().getBoolean("network.enabled",false))return;
+        final ProxyProtocol.Message m=ProxyProtocol.decode(data);
+        if(m==null||!m.type().equals(ProxyProtocol.VERDICT)||!m.player().equalsIgnoreCase(p.getPlainTextName()))return;
+        final int sep=m.value().indexOf('|');
+        try{
+            final VerdictStore.Level level=VerdictStore.Level.valueOf(sep>0?m.value().substring(0,sep):m.value());
+            if(level!=VerdictStore.Level.CLEAN)VerdictStore.flag(p.getUUID(),level,"proxy: "+(sep>0?m.value().substring(sep+1):""));
+        }catch(IllegalArgumentException ignored){}
     }
 
     private static void joinWebhook(@NotNull ServerPlayer p,@NotNull String brand){

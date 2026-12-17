@@ -86,7 +86,7 @@ public class DetectorManager implements Listener{
                         .replace("%player%", pName)
                         .replace("%brand%", brand)
                         .replace("%is_bedrock%", instance.yesNo(bedrock));
-                instance.broadcastAdmins(instance.getPrefix() + message);
+                instance.broadcastAdmins(instance.getPrefix() + message, false);
 
                 handleJoinWebhook(instance, p, brand, bedrock);
 

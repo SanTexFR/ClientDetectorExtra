@@ -46,6 +46,8 @@ brand-aliases:
   meteor: "Meteor Client"
 
 detection:
+  # Prévient le staff quand un client enregistre un canal jamais vu sur le serveur (souvent un nouveau mod)
+  alert-unknown-namespaces: true
   # EXPÉRIMENTAL - Sonde par panneau : envoie un panneau invisible avec des clés de traduction de mods,
   # et regarde si le client les traduit (= mod installé). Détecte des clients sans canal ni brand (Meteor, LiquidBounce...).
   # Ne marche que pour les mods qui ont un fichier de langue, et certains clients bloquent la technique.
@@ -114,6 +116,12 @@ mods:
     - "minecraft"
     - "bungeecord"
     - "velocity"
+
+# Réseau (derrière un proxy Velocity avec ClientDetectorExtra)
+network:
+  # true : les alertes sont aussi envoyées au proxy (le staff des autres serveurs les voit),
+  # et le verdict calculé par le proxy est repris ici. Laisse false sans proxy ClientDetectorExtra.
+  enabled: false
 
 webhooks:
   enabled: false # Mets ton URL puis passe à true

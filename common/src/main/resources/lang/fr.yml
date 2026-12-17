@@ -99,6 +99,8 @@ messages:
   alert-unknown-client: "<#aa55ff>[Nouveau client] <#ffffff>%player% utilise un client jamais vu sur le serveur : <#ffff55>%brand%"
   alert-sign-probe: "<#ff5555>[Sonde] <#ffffff>%player% a des mods détectés par la sonde : <#ffff55>%mods%"
   alert-unknown-namespace: "<#aa55ff>[Nouveau mod] <#ffffff>%player% a un canal jamais vu sur le serveur : <#ffff55>%mods%"
+  network-alert-prefix: "<#888888>[<#55ffff>%server%<#888888>] "
+  network-lookup: "<#aaaaaa>Réseau : serveur <#55ffff>%server% <#888888>| <#aaaaaa>client <#55ffff>%brand% <#888888>| <#aaaaaa>verdict %verdict% <#888888>| <#aaaaaa>mods <#ffffff>%mods%"
   alert-probe-protected: "<#ffaa00>[Sonde] <#ffffff>%player% bloque la sonde par panneau (client protégé)."
   probe-unavailable: "<#ff5555>La sonde par panneau est indisponible (Paper 1.21.4+ requis, ou aucune clé configurée)."
   probe-started: "<#aaaaaa>Sonde lancée sur <#55ffff>%player%<#aaaaaa>..."

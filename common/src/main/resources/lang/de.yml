@@ -99,6 +99,8 @@ messages:
   alert-unknown-client: "<#aa55ff>[Neuer Client] <#ffffff>%player% nutzt einen auf dem Server noch nie gesehenen Client: <#ffff55>%brand%"
   alert-sign-probe: "<#ff5555>[Sonde] <#ffffff>Bei %player% wurden Mods per Schild-Sonde erkannt: <#ffff55>%mods%"
   alert-unknown-namespace: "<#aa55ff>[Neuer Mod] <#ffffff>%player% hat einen auf dem Server noch nie gesehenen Kanal: <#ffff55>%mods%"
+  network-alert-prefix: "<#888888>[<#55ffff>%server%<#888888>] "
+  network-lookup: "<#aaaaaa>Netzwerk: Server <#55ffff>%server% <#888888>| <#aaaaaa>Client <#55ffff>%brand% <#888888>| <#aaaaaa>Urteil %verdict% <#888888>| <#aaaaaa>Mods <#ffffff>%mods%"
   alert-probe-protected: "<#ffaa00>[Sonde] <#ffffff>%player% blockiert die Schild-Sonde (geschützter Client)."
   probe-unavailable: "<#ff5555>Die Schild-Sonde ist nicht verfügbar (Paper 1.21.4+ nötig oder keine Schlüssel konfiguriert)."
   probe-started: "<#aaaaaa>Sonde bei <#55ffff>%player%<#aaaaaa> gestartet..."

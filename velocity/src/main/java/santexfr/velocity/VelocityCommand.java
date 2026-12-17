@@ -137,7 +137,15 @@ public final class VelocityCommand implements SimpleCommand{
         plugin.runAsync(()->{
             switch(sub){
                 case "history"->send(s,HistoryViews.history(history,m,args[1],st.historyMaxShown));
-                case "lookup"->send(s,HistoryViews.lookup(history,m,args[1],plugin.proxy().getPlayer(args[1]).isPresent()));
+                case "lookup"->{
+                    send(s,HistoryViews.lookup(history,m,args[1],plugin.proxy().getPlayer(args[1]).isPresent()));
+                    //Infos réseau en direct si le joueur est connecté
+                    plugin.proxy().getPlayer(args[1]).ifPresent(p->s.sendMessage(m.get("network-lookup",false,
+                            "%server%",p.getCurrentServer().map(c->c.getServerInfo().getName()).orElse("-"),
+                            "%brand%",plugin.detector().brand(p),
+                            "%verdict%",m.plain("verdict-"+VerdictStore.get(p.getUniqueId()).name().toLowerCase(Locale.ROOT)),
+                            "%mods%",String.join(", ",plugin.detector().modsDisplay(p)))));
+                }
                 case "strikes"->send(s,HistoryViews.strikes(history,m,args[1],args.length>2&&args[2].equalsIgnoreCase("reset"),st.historyMaxShown));
                 case "stats"->{
                     final long ms=HistoryViews.parseDuration(args[1]);

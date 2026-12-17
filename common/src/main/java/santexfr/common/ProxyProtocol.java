@@ -11,7 +11,12 @@ import java.io.*;
  */
 public final class ProxyProtocol{
     public static final String CHANNEL="clientdetector:main";
+    /** Serveur -> proxy : appliquer un ban (valeur "7d:raison"). */
     public static final String BAN="BAN";
+    /** Serveur -> proxy : alerte staff à diffuser sur tout le réseau (valeur : texte au format JSON Minecraft). */
+    public static final String ALERT="ALERT";
+    /** Proxy -> serveur : verdict du joueur (valeur "NIVEAU|raison1, raison2"), envoyé sur la connexion de ce joueur. */
+    public static final String VERDICT="VERDICT";
 
     /** Message décodé : type, joueur visé, valeur (ex : "7d:raison" pour un ban). */
     public record Message(@NotNull String type,@NotNull String player,@NotNull String value){}

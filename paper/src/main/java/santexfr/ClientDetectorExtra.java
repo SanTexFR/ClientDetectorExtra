@@ -351,6 +351,14 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
 
     /** Envoie un message (préfixé) à tous les admins et éventuellement à la console. */
     public void broadcastAdmins(@NotNull String message){
+        broadcastAdmins(message,true);
+    }
+
+    /**
+     * @param forward true : l'alerte est aussi envoyée au proxy pour le staff des autres serveurs (network.enabled)
+     */
+    public void broadcastAdmins(@NotNull String message,boolean forward){
+        if(forward&&getConfig().getBoolean("network.enabled",false))ProxyBridge.sendAlert(message);
         getServerImplementation().global().run(()->{
             if(notifyAdmin)for(final Player p:getServer().getOnlinePlayers())
                 if(p.hasPermission(adminPermission)&&hasAlerts(p))p.sendMessage(message);

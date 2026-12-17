@@ -5,10 +5,12 @@ import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.player.PlayerChannelRegisterEvent;
 import com.velocitypowered.api.event.player.PlayerClientBrandEvent;
+import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.ChannelIdentifier;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -63,6 +65,7 @@ public final class VelocityDetector{
         plugin.runLater(()->{
             if(p.isActive()){
                 evaluate(p,RuleEngine.Phase.MODS);
+                alertNewNamespaces(p);
                 joinWebhook(p,brand);
             }
         },MODS_DELAY_MS);
@@ -97,7 +100,12 @@ public final class VelocityDetector{
         if(!(e.getSource() instanceof ServerConnection server))return;
 
         final ProxyProtocol.Message message=ProxyProtocol.decode(e.getData());
-        if(message==null||!message.type().equals(ProxyProtocol.BAN))return;
+        if(message==null)return;
+        if(message.type().equals(ProxyProtocol.ALERT)){
+            relayAlert(server,message.value());
+            return;
+        }
+        if(!message.type().equals(ProxyProtocol.BAN))return;
         plugin.debug("Ban demandé par "+server.getServerInfo().getName()+" pour "+message.player()+" : "+message.value());
         plugin.proxy().getPlayer(message.player()).ifPresentOrElse(
                 p->ban(p,message.value()),
@@ -123,6 +131,53 @@ public final class VelocityDetector{
         });
     }
 
+    /** Alerte d'un serveur : diffusée au staff du réseau, sauf à ceux déjà sur ce serveur (ils l'ont reçue). */
+    private void relayAlert(@NotNull ServerConnection source,@NotNull String json){
+        if(!plugin.config().getBoolean("network.relay-alerts",true))return;
+        final Component alert;
+        try{
+            alert=GsonComponentSerializer.gson().deserialize(json);
+        }catch(RuntimeException ex){
+            return;
+        }
+        final String serverName=source.getServerInfo().getName();
+        final Component message=plugin.messages().format(plugin.messages().raw("network-alert-prefix"),"%server%",serverName).append(alert);
+        final String perm=plugin.adminPermission();
+        for(final Player p:plugin.proxy().getAllPlayers()){
+            final boolean sameServer=p.getCurrentServer().map(s->s.getServerInfo().getName().equals(serverName)).orElse(false);
+            if(!sameServer&&p.hasPermission(perm)&&!VelocityCommand.alertsDisabled(p.getUniqueId()))p.sendMessage(message);
+        }
+    }
+
+    /** Arrivée sur un serveur : on lui transmet le verdict du joueur (s'il n'est pas CLEAN). */
+    @Subscribe
+    public void onServerConnected(ServerPostConnectEvent e){
+        sendVerdict(e.getPlayer());
+    }
+
+    /** Envoie le verdict du joueur au serveur où il se trouve, sur sa propre connexion. */
+    private void sendVerdict(@NotNull Player p){
+        if(!plugin.config().getBoolean("network.share-verdict",true))return;
+        final VerdictStore.Level level=VerdictStore.get(p.getUniqueId());
+        if(level==VerdictStore.Level.CLEAN)return;
+        final String value=level.name()+"|"+String.join(", ",VerdictStore.reasons(p.getUniqueId()));
+        p.getCurrentServer().ifPresent(s->s.sendPluginMessage(ClientDetectorVelocity.CHANNEL,
+                ProxyProtocol.encode(new ProxyProtocol.Message(ProxyProtocol.VERDICT,p.getUsername(),value))));
+    }
+
+    /** Alerte "nouveau mod" : canaux jamais vus sur le réseau. */
+    private void alertNewNamespaces(@NotNull Player p){
+        if(!plugin.settings().alertUnknownNamespaces)return;
+        final List<String> fresh=KnownNamespaces.register(mods(p));
+        if(fresh.isEmpty())return;
+        final List<String> names=new ArrayList<>();
+        for(final String ns:fresh){
+            final String name=plugin.settings().knownMods.get(ns);
+            names.add(name==null?ns:name+" ("+ns+")");
+        }
+        broadcast(plugin.messages().get("alert-unknown-namespace",true,"%player%",p.getUsername(),"%mods%",String.join(", ",names)));
+    }
+
     //RÈGLES
 
     /** Ce qu'on sait du joueur pour les règles. */
@@ -137,7 +192,10 @@ public final class VelocityDetector{
         for(final RuleEngine.Match match:RuleEngine.evaluate(p.getUniqueId(),st.rules,context(p),phase)){
             final Rule rule=match.rule();
             plugin.debug("Règle \""+rule.name+"\" déclenchée pour "+p.getUsername()+" : "+match.detail());
-            if(rule.verdict!=VerdictStore.Level.CLEAN)VerdictStore.flag(p.getUniqueId(),rule.verdict,rule.reason+" ("+match.detail()+")");
+            if(rule.verdict!=VerdictStore.Level.CLEAN){
+                VerdictStore.flag(p.getUniqueId(),rule.verdict,rule.reason+" ("+match.detail()+")");
+                sendVerdict(p);
+            }
 
             final String template=plugin.messages().raw("alert-rule").replace("%rule%",rule.name).replace("%reason%",rule.reason);
             if(rule.punish&&st.blacklistEnabled){

@@ -46,6 +46,8 @@ brand-aliases:
   meteor: "Meteor Client"
 
 detection:
+  # Prévient le staff quand un client enregistre un canal jamais vu sur le réseau (souvent un nouveau mod)
+  alert-unknown-namespaces: true
   # Noms lisibles des mods légitimes connus ("namespace=Nom")
   known-mods:
     - "lunar=Lunar Client"
@@ -71,6 +73,13 @@ mods:
     - "minecraft"
     - "bungeecord"
     - "velocity"
+
+# Réseau : relais des alertes des serveurs et partage du verdict (les serveurs doivent avoir network.enabled: true)
+network:
+  # Diffuse au staff de tout le réseau les alertes envoyées par les serveurs Paper/Fabric
+  relay-alerts: true
+  # Envoie le verdict du joueur au serveur sur lequel il arrive
+  share-verdict: true
 
 webhooks:
   enabled: false # Mets ton URL puis passe à true

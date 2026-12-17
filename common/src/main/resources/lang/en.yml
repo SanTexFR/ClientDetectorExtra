@@ -99,6 +99,8 @@ messages:
   alert-unknown-client: "<#aa55ff>[New Client] <#ffffff>%player% is using a client never seen on this server: <#ffff55>%brand%"
   alert-sign-probe: "<#ff5555>[Probe] <#ffffff>%player% has mods detected by the sign probe: <#ffff55>%mods%"
   alert-unknown-namespace: "<#aa55ff>[New Mod] <#ffffff>%player% has a channel never seen on this server: <#ffff55>%mods%"
+  network-alert-prefix: "<#888888>[<#55ffff>%server%<#888888>] "
+  network-lookup: "<#aaaaaa>Network: server <#55ffff>%server% <#888888>| <#aaaaaa>client <#55ffff>%brand% <#888888>| <#aaaaaa>verdict %verdict% <#888888>| <#aaaaaa>mods <#ffffff>%mods%"
   alert-probe-protected: "<#ffaa00>[Probe] <#ffffff>%player% blocks the sign probe (protected client)."
   probe-unavailable: "<#ff5555>The sign probe is unavailable (Paper 1.21.4+ required, or no key configured)."
   probe-started: "<#aaaaaa>Probe started on <#55ffff>%player%<#aaaaaa>..."

@@ -131,6 +131,12 @@ mods:
     - "bungeecord"
     - "velocity"
 
+# Réseau (derrière un proxy Velocity avec ClientDetectorExtra)
+network:
+  # true : les alertes sont aussi envoyées au proxy (le staff des autres serveurs les voit),
+  # et le verdict calculé par le proxy est repris ici. Laisse false sans proxy ClientDetectorExtra.
+  enabled: false
+
 webhooks:
   enabled: false # Mets ton URL puis passe à true
   url: "https://discord.com/api/webhooks/..."

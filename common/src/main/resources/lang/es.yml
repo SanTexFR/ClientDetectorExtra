@@ -99,6 +99,8 @@ messages:
   alert-unknown-client: "<#aa55ff>[Cliente nuevo] <#ffffff>%player% usa un cliente nunca visto en el servidor: <#ffff55>%brand%"
   alert-sign-probe: "<#ff5555>[Sonda] <#ffffff>%player% tiene mods detectados por la sonda: <#ffff55>%mods%"
   alert-unknown-namespace: "<#aa55ff>[Mod nuevo] <#ffffff>%player% tiene un canal nunca visto en el servidor: <#ffff55>%mods%"
+  network-alert-prefix: "<#888888>[<#55ffff>%server%<#888888>] "
+  network-lookup: "<#aaaaaa>Red: servidor <#55ffff>%server% <#888888>| <#aaaaaa>cliente <#55ffff>%brand% <#888888>| <#aaaaaa>veredicto %verdict% <#888888>| <#aaaaaa>mods <#ffffff>%mods%"
   alert-probe-protected: "<#ffaa00>[Sonda] <#ffffff>%player% bloquea la sonda del cartel (cliente protegido)."
   probe-unavailable: "<#ff5555>La sonda del cartel no está disponible (requiere Paper 1.21.4+ o no hay claves configuradas)."
   probe-started: "<#aaaaaa>Sonda iniciada en <#55ffff>%player%<#aaaaaa>..."
