@@ -263,7 +263,8 @@ blacklist:
   kick-delay-seconds: 5
   # Commande utilisée par l'action BAN
   ban:
-    # auto (LiteBans > LibertyBans > AdvancedBan > vanilla), litebans, libertybans, advancedban, vanilla ou custom
+    # auto (LiteBans > LibertyBans > AdvancedBan > vanilla), litebans, libertybans, advancedban, vanilla, custom,
+    # ou proxy : le ban est appliqué par ClientDetectorExtra sur Velocity, avec le plugin de sanctions du proxy
     plugin: auto
     # Durée par défaut (ex : 7d, 12h). Vide = permanent. Le /ban vanilla ne gère pas la durée.
     # Une action peut avoir sa propre durée : "BAN:7d:raison"

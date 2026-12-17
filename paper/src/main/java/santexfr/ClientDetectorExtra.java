@@ -26,6 +26,7 @@ import santexfr.common.HistoryManager;
 import santexfr.internal.ModChannelListener;
 import santexfr.internal.SignProbe;
 import santexfr.utils.ConfigUpdater;
+import santexfr.utils.ProxyBridge;
 import santexfr.utils.RuleMigrator;
 import santexfr.common.DiscordWebhook;
 
@@ -99,6 +100,7 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
         getServer().getPluginManager().registerEvents(new ClientMenu(),this);
         getServer().getMessenger().registerIncomingPluginChannel(this,"minecraft:brand",new BrandMessageListener());
         getServer().getPluginManager().registerEvents(new ModChannelListener(),this);
+        ProxyBridge.register(this);
         if(SignProbe.isSupported()){
             final SignProbe probe=new SignProbe();
             getServer().getPluginManager().registerEvents(probe,this);
