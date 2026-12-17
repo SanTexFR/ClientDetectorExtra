@@ -158,9 +158,9 @@ Put `ClientDetectorExtra-Fabric.jar` (or the universal jar) in your server's `mo
 - Punishments: `KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`, repeat offenders and grace delay.
 - Bans: `vanilla` (server ban list, durations supported), `proxy` (applied by ClientDetectorExtra on Velocity with the proxy's punishment plugin) or `custom`.
 - Permissions through fabric-permissions-api (LuckPerms...) when installed, otherwise operator level.
-- Commands: `/cdetect info|lookup|list|mods|history|strikes|stats|export|test|alerts|reload`.
+- Commands: `/cdetect gui|probe|info|lookup|list|mods|history|strikes|stats|export|test|alerts|reload`.
 
-History (MySQL), graduated punishments, `lookup`, `strikes`, `stats [duration]` and `export` also work on Fabric. Not available yet: sign probe, GUI and placeholders.
+History (MySQL), graduated punishments, `lookup`, `strikes`, `stats [duration]`, `export`, the sign probe (`/cdetect probe`), the GUI (`/cdetect gui`) and placeholders (Text Placeholder API: `%clientdetector:brand%`, `%clientdetector:verdict%`...) also work on Fabric.
 
 ---
 

@@ -162,9 +162,9 @@ Mets `ClientDetectorExtra-Fabric.jar` (ou le jar universel) dans le dossier `mod
 - Sanctions : `KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`, récidive et délai de grâce.
 - Bans : `vanilla` (liste de bans du serveur, durées gérées), `proxy` (appliqué par ClientDetectorExtra sur Velocity avec le plugin de sanctions du proxy) ou `custom`.
 - Permissions via fabric-permissions-api (LuckPerms...) s'il est installé, sinon le niveau d'opérateur.
-- Commandes : `/cdetect info|lookup|list|mods|history|strikes|stats|export|test|alerts|reload`.
+- Commandes : `/cdetect gui|probe|info|lookup|list|mods|history|strikes|stats|export|test|alerts|reload`.
 
-L'historique (MySQL), les sanctions graduées, `lookup`, `strikes`, `stats [durée]` et `export` marchent aussi sur Fabric. Pas encore disponible : sonde par panneau, GUI et placeholders.
+L'historique (MySQL), les sanctions graduées, `lookup`, `strikes`, `stats [durée]`, `export`, la sonde par panneau (`/cdetect probe`), le GUI (`/cdetect gui`) et les placeholders (Text Placeholder API : `%clientdetector:brand%`, `%clientdetector:verdict%`...) marchent aussi sur Fabric.
 
 ---
 
