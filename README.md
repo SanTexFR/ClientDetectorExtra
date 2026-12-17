@@ -158,9 +158,9 @@ Put `ClientDetectorExtra-Fabric.jar` (or the universal jar) in your server's `mo
 - Punishments: `KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`, repeat offenders and grace delay.
 - Bans: `vanilla` (server ban list, durations supported), `proxy` (applied by ClientDetectorExtra on Velocity with the proxy's punishment plugin) or `custom`.
 - Permissions through fabric-permissions-api (LuckPerms...) when installed, otherwise operator level.
-- Commands: `/cdetect info|list|mods|test|alerts|reload`.
+- Commands: `/cdetect info|lookup|list|mods|history|strikes|stats|export|test|alerts|reload`.
 
-Not available on Fabric yet: history, graduated punishments, sign probe, GUI and placeholders.
+History (MySQL), graduated punishments, `lookup`, `strikes`, `stats [duration]` and `export` also work on Fabric. Not available yet: sign probe, GUI and placeholders.
 
 ---
 
@@ -170,9 +170,9 @@ Put `ClientDetectorExtra-Velocity.jar` (or the universal jar) in your Velocity `
 - **Detection for the whole network**: brand, channels, rules, verdicts, alerts and Discord webhooks, once at the proxy.
 - **Proxy punishments**: `KICK`, `BAN` (LiteBans, LibertyBans or AdvancedBan installed on the proxy), `COMMAND`, `MESSAGE`, `NOTIFY`, repeat offenders and grace delay.
 - **Ban relay**: on your Paper servers, set `blacklist.ban.plugin: proxy` and their bans are applied by the proxy's punishment plugin, network-wide.
-- Commands: `/cdetectv info|list|mods|test|alerts|reload` (permission `clientdetector.admin`).
+- Commands: `/cdetectv info|lookup|list|mods|history|strikes|stats|export|test|alerts|reload` (permission `clientdetector.admin`).
 
-Not available on the proxy yet: history, graduated punishments, sign probe and GUI (keep the plugin on your Paper servers for those).
+History (MySQL, shareable with your Paper servers), graduated punishments, `lookup`, `strikes`, `stats [duration]` and `export` also work on the proxy. A proxy has no worlds or inventories, so there is no GUI or sign probe there.
 
 ---
 

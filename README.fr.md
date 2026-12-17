@@ -162,9 +162,9 @@ Mets `ClientDetectorExtra-Fabric.jar` (ou le jar universel) dans le dossier `mod
 - Sanctions : `KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`, récidive et délai de grâce.
 - Bans : `vanilla` (liste de bans du serveur, durées gérées), `proxy` (appliqué par ClientDetectorExtra sur Velocity avec le plugin de sanctions du proxy) ou `custom`.
 - Permissions via fabric-permissions-api (LuckPerms...) s'il est installé, sinon le niveau d'opérateur.
-- Commandes : `/cdetect info|list|mods|test|alerts|reload`.
+- Commandes : `/cdetect info|lookup|list|mods|history|strikes|stats|export|test|alerts|reload`.
 
-Pas encore disponible sur Fabric : historique, sanctions graduées, sonde par panneau, GUI et placeholders.
+L'historique (MySQL), les sanctions graduées, `lookup`, `strikes`, `stats [durée]` et `export` marchent aussi sur Fabric. Pas encore disponible : sonde par panneau, GUI et placeholders.
 
 ---
 
@@ -174,9 +174,9 @@ Mets `ClientDetectorExtra-Velocity.jar` (ou le jar universel) dans le dossier `p
 - **Détection pour tout le réseau** : brand, canaux, règles, verdicts, alertes et webhooks Discord, une seule fois au niveau du proxy.
 - **Sanctions sur le proxy** : `KICK`, `BAN` (LiteBans, LibertyBans ou AdvancedBan installé sur le proxy), `COMMAND`, `MESSAGE`, `NOTIFY`, récidive et délai de grâce.
 - **Relais des bans** : sur tes serveurs Paper, mets `blacklist.ban.plugin: proxy` et leurs bans sont appliqués par le plugin de sanctions du proxy, sur tout le réseau.
-- Commandes : `/cdetectv info|list|mods|test|alerts|reload` (permission `clientdetector.admin`).
+- Commandes : `/cdetectv info|lookup|list|mods|history|strikes|stats|export|test|alerts|reload` (permission `clientdetector.admin`).
 
-Pas encore disponible sur le proxy : historique, sanctions graduées, sonde par panneau et GUI (garde le plugin sur tes serveurs Paper pour ça).
+L'historique (MySQL, partageable avec tes serveurs Paper), les sanctions graduées, `lookup`, `strikes`, `stats [durée]` et `export` marchent aussi sur le proxy. Un proxy n'a ni monde ni inventaires : pas de GUI ni de sonde par panneau dessus.
 
 ---
 
