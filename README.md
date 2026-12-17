@@ -174,11 +174,12 @@ if (api.isHistoryEnabled()) {
 ## 🛠️ Building
 
 1. Clone the repository.
-2. Make sure **Maven** and **Java 21** are installed.
+2. Make sure **Java 21** (or newer) is installed. Gradle is downloaded automatically by the wrapper.
 3. Run:
 ```bash
-mvn clean package
+./gradlew build
 ```
+The jars are in `paper/build/libs/` (Paper) and `universal/build/libs/` (works everywhere).
 
 ---
 

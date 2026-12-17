@@ -181,11 +181,12 @@ if (api.isHistoryEnabled()) {
 
 Pour compiler le projet vous-même :
 1. Clonez le dépôt.
-2. Assurez-vous d'avoir **Maven** et **Java 21** installés.
+2. Assurez-vous d'avoir **Java 21** (ou plus récent) installé. Gradle est téléchargé automatiquement par le wrapper.
 3. Exécutez la commande suivante :
 ```bash
-mvn clean package
+./gradlew build
 ```
+Les jars sont dans `paper/build/libs/` (Paper) et `universal/build/libs/` (compatible partout).
 
 ---
 
