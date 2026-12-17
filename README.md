@@ -170,6 +170,7 @@ Put `ClientDetectorExtra-Velocity.jar` (or the universal jar) in your Velocity `
 - **Detection for the whole network**: brand, channels, rules, verdicts, alerts and Discord webhooks, once at the proxy.
 - **Proxy punishments**: `KICK`, `BAN` (LiteBans, LibertyBans or AdvancedBan installed on the proxy), `COMMAND`, `MESSAGE`, `NOTIFY`, repeat offenders and grace delay.
 - **Ban relay**: on your Paper servers, set `blacklist.ban.plugin: proxy` and their bans are applied by the proxy's punishment plugin, network-wide.
+- **Network features** (set `network.enabled: true` on your Paper/Fabric servers): their alerts are relayed to the staff of the whole network (with the server name), and the verdict computed by the proxy follows the player to every server. `/cdetectv lookup` also shows the player's current server, client, verdict and mods.
 - Commands: `/cdetectv info|lookup|list|mods|history|strikes|stats|export|test|alerts|reload` (permission `clientdetector.admin`).
 
 History (MySQL, shareable with your Paper servers), graduated punishments, `lookup`, `strikes`, `stats [duration]` and `export` also work on the proxy. A proxy has no worlds or inventories, so there is no GUI or sign probe there.
