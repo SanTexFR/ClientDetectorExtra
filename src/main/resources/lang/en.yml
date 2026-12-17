@@ -100,6 +100,8 @@ messages:
   alert-strike: " <#888888>(strike #%strike%)"
   alert-repeat: "<#ff5555>[Repeat Offender] <#ffffff>%player% was kicked %kicks% times in %minutes% min, harsher punishment applied."
   alert-unknown-client: "<#aa55ff>[New Client] <#ffffff>%player% is using a client never seen on this server: <#ffff55>%brand%"
+  alert-spoof: "<#ff5555>[Fake Client] <#ffffff>%player% is sending a fake brand: <#ffff55>%brand%"
+  alert-sign-probe: "<#ff5555>[Probe] <#ffffff>%player% has mods detected by the sign probe: <#ffff55>%mods%"
   grace-title: "<#ff5555>Unauthorized client"
   grace-subtitle: "<#ffffff>Disconnecting in <#ff5555>%seconds%<#ffffff> seconds"
 

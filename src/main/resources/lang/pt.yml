@@ -100,6 +100,8 @@ messages:
   alert-strike: " <#888888>(infração nº %strike%)"
   alert-repeat: "<#ff5555>[Reincidência] <#ffffff>%player% foi expulso %kicks% vezes em %minutes% min, punição reforçada."
   alert-unknown-client: "<#aa55ff>[Novo cliente] <#ffffff>%player% está usando um cliente nunca visto no servidor: <#ffff55>%brand%"
+  alert-spoof: "<#ff5555>[Cliente falso] <#ffffff>%player% está enviando um brand falso: <#ffff55>%brand%"
+  alert-sign-probe: "<#ff5555>[Sonda] <#ffffff>%player% tem mods detectados pela sonda: <#ffff55>%mods%"
   grace-title: "<#ff5555>Cliente não autorizado"
   grace-subtitle: "<#ffffff>Desconexão em <#ff5555>%seconds%<#ffffff> segundos"
 

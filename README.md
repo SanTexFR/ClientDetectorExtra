@@ -22,6 +22,8 @@
 - **📢 Notifications & Discord Embeds:** In-game, console and Discord alerts. Choose which fields each embed shows (mods, UUID, client...) and mention a role on important alerts. Each admin can toggle their own alerts.
 - **⛔ Blacklist / Whitelist & Automated Actions:** Block forbidden clients **and mods**, or only allow specific clients, with custom actions (`KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`).
 - **🔨 LiteBans / LibertyBans / AdvancedBan Integration:** `BAN` actions use your punishment plugin (with reason and duration), or Paper's temporary bans in vanilla.
+- **🕵️ Fake Brand Detection:** Catches clients lying about their brand: "vanilla" with mod channels, and the fake Lunar brands sent by LiquidBounce and ThunderHack.
+- **🪧 Sign Probe (experimental):** Detects cheat clients that hide their brand and channels (Meteor, LiquidBounce, Aristois, BleachHack, Freecam, XRay...) by checking which mod translation keys the client knows.
 - **🆕 Unknown Client Alerts:** The staff is warned the first time a client never seen on the server shows up (often a new cheat client).
 - **🧪 Rule Tester:** `/cdetect test <brand> [mods...]` shows what your blacklist would do, without waiting for a player.
 - **🔁 Repeat Offenders:** A player kicked X times in Y minutes (rejoining in a loop) automatically gets a harsher punishment.
@@ -225,6 +227,63 @@ brand-aliases:
   badlion: "Badlion Client"
   meteor: "Meteor Client"
 
+# Advanced cheat client detection (techniques taken from open source anticheats)
+detection:
+  # "vanilla" brand while the client registers mod channels = fake brand
+  spoof-check: true
+  # true: a fake brand is punished with the blacklist actions. false: staff alert only
+  punish-spoof: false
+  # Brands sent by cheat clients to pretend to be another client ("regex=Name")
+  spoof-brands:
+    - "^lunarclient:v2\\.21\\.33-2612$=LiquidBounce (fake Lunar)"
+    - "^lunarclient:1\\.20\\.(4|1)$=ThunderHack (fake Lunar)"
+    - "^CB$=Fake CheatBreaker"
+  # A brand that claims a client must register at least one of its channels ("keyword=channel1,channel2")
+  # Disabled by default: test it on your server before enabling (risk of false positives)
+  require-channels:
+    enabled: false
+    rules:
+      - "lunarclient=lunar,lunarclient"
+      - "feather=feather"
+  # EXPERIMENTAL - Sign probe: sends an invisible sign with mod translation keys,
+  # and checks if the client translates them (= mod installed). Detects clients with no channel or brand (Meteor, LiquidBounce...).
+  # Paper 1.21.4+ required. Only works for mods with a language file, and some clients block the technique.
+  # Closes the player's open screen during the probe. Permission to skip it: clientdetector.bypass.probe
+  sign-probe:
+    enabled: false
+    delay-seconds: 5
+    # "translation.key=Mod name" (detected names are compared to blacklist.restricted-mods)
+    keys:
+      - "key.meteor-client.open-gui=Meteor Client"
+      - "key.category.meteor-client.meteor-client=Meteor Client"
+      - "item.meteorplus.logo=Meteor+"
+      - "modmenu.descriptionTranslation.meteorist=Meteorist"
+      - "liquidbounce.module.killaura.name=LiquidBounce"
+      - "descriptions.combat.aura=ThunderHack"
+      - "key.wurst.zoom=Wurst"
+      - "bleachhack.module.killaura=BleachHack"
+      - "emc.module.killaura.name=Aristois"
+      - "coffee.module.killaura.name=Coffee Client"
+      - "addon.trouser-streak.name=Trouser Streak"
+      - "addon.glazed.name=Glazed"
+      - "key.ui-utils.restore_screen=Ui Utils"
+      - "key.lumina.open_click_gui=Lumina"
+      - "key.killaura=KillAura"
+      - "key.freecam.toggle=Freecam"
+      - "xray.config.toggle=XRay"
+      - "xray.mod_name=XRay"
+      - "key.xtoxray.toggle=XRay"
+      - "key.chestesp.toggle=ChestESP"
+      - "cracker.already=SeedCrackerX"
+      - "settings.antiXrayMode=SeedCrackerX"
+      - "key.wdl.startStop=World Downloader"
+      - "swd.screen.config.title=World Downloader"
+      - "key.autofish.open_gui=AutoFish"
+      - "autoclicker-fabric.hud.holding=AutoClicker"
+      - "key.auto-clicker_.toggle=AutoClicker"
+      - "key.antiafk.toggle=AntiAFK"
+      - "baritone.setting.allowBreak=Baritone"
+
 # Mod detection through the channels registered by the client
 mods:
   enabled: true
@@ -304,10 +363,28 @@ blacklist:
     - "meteor"
     - "wurst"
     - "cheat"
+    - "liquidbounce"
+    - "impact"
+    - "aristois"
+    - "future"
+    - "inertia"
+    - "sigma"
   # Forbidden mods (detected through the client channels), whatever the mode
   restricted-mods:
     - "wurst"
     - "meteor"
+    - "liquidbounce"
+    - "thunderhack"
+    - "aristois"
+    - "bleachhack"
+    - "coffee client"
+    - "lumina"
+    - "killaura"
+    - "xray"
+    - "chestesp"
+    - "trouser streak"
+    - "glazed"
+    - "ui utils"
   # Actions triggered when a client or a mod is punished (when graduated punishments are disabled).
   # Available types: KICK, BAN, COMMAND, MESSAGE (message to the player), NOTIFY
   # Variables: %player%, %brand%
