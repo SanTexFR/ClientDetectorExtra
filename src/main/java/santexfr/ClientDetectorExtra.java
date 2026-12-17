@@ -21,6 +21,7 @@ import santexfr.internal.ClientDetectorProvider;
 import santexfr.internal.ClientPlaceholders;
 import santexfr.internal.HistoryManager;
 import santexfr.internal.ModChannelListener;
+import santexfr.internal.SignProbe;
 import santexfr.utils.ConfigUpdater;
 import santexfr.utils.DiscordWebhook;
 
@@ -92,6 +93,8 @@ public final class ClientDetectorExtra extends JavaPlugin{
         getServer().getPluginManager().registerEvents(new ClientMenu(),this);
         getServer().getMessenger().registerIncomingPluginChannel(this,"minecraft:brand",new BrandMessageListener());
         getServer().getPluginManager().registerEvents(new ModChannelListener(),this);
+        if(SignProbe.isSupported())getServer().getPluginManager().registerEvents(new SignProbe(),this);
+        else getLogger().info("Sonde par panneau indisponible (Paper 1.21.4+ requis).");
 
         startHistory();
 

@@ -37,6 +37,7 @@ public class ModChannelListener implements Listener{
                 ClientDetectorExtra.getInstance().debug("Mods de "+p.getName()+" : "+list);
                 Bukkit.getPluginManager().callEvent(new PlayerModsDetectEvent(p,list));
                 DetectorManager.checkMods(ClientDetectorExtra.getInstance(),p,list);
+                checkSpoof(p);
             },60L);
         }
     }
@@ -45,6 +46,43 @@ public class ModChannelListener implements Listener{
     public void onQuit(PlayerQuitEvent e){
         mods.remove(e.getPlayer().getUniqueId());
         scheduled.remove(e.getPlayer().getUniqueId());
+    }
+
+    /**
+     * Brand "vanilla" alors que le client enregistre des canaux de mods : un client vanilla n'en enregistre aucun,
+     * c'est donc un faux brand (technique utilisée par beaucoup de clients de triche).
+     */
+    private static void checkSpoof(@NotNull Player p){
+        final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
+        if(!inst.getSettings().spoofCheck)return;
+        final String brand=DetectorManager.getBrandOf(p);
+        if(brand==null)return;
+        final Set<String> namespaces=mods.getOrDefault(p.getUniqueId(),Collections.emptySet());
+
+        //Brand qui prétend être un client précis sans enregistrer ses canaux (ex : faux Lunar)
+        if(inst.getSettings().requireChannels){
+            final String lower=brand.toLowerCase();
+            for(final Map.Entry<String,List<String>> rule:inst.getSettings().requiredChannels.entrySet()){
+                if(lower.contains(rule.getKey())&&rule.getValue().stream().noneMatch(namespaces::contains)){
+                    DetectorManager.onSpoof(inst,p,brand+" ("+rule.getKey()+" sans canaux "+rule.getValue()+")");
+                    return;
+                }
+            }
+        }
+
+        if(!brand.trim().equalsIgnoreCase("vanilla")&&!brand.trim().equalsIgnoreCase("minecraft"))return;
+        final List<String> foreign=new ArrayList<>();
+        for(final String ns:namespaces)
+            if(!ns.equals("minecraft"))foreign.add(ns);
+        if(foreign.isEmpty())return;
+        Collections.sort(foreign);
+        DetectorManager.onSpoof(inst,p,"vanilla + "+String.join(", ",foreign));
+    }
+
+    /** Ajoute des mods détectés autrement (sonde par panneau) à la liste du joueur. */
+    public static void addDetected(@NotNull Player p,@NotNull List<String> detected){
+        final Set<String> set=mods.computeIfAbsent(p.getUniqueId(),k->ConcurrentHashMap.newKeySet());
+        for(final String m:detected)set.add(m.toLowerCase());
     }
 
     /** Espaces de noms détectés, hors ceux ignorés dans la config, triés. */

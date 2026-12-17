@@ -19,6 +19,7 @@ import santexfr.utils.WebhookNotifier;
 
 import java.time.Duration;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 
@@ -69,6 +70,12 @@ public class DetectorManager implements Listener{
                     Bukkit.getPluginManager().callEvent(new PlayerClientDetectEvent(p, brand, bedrock)));
 
             checkBrand(instance, p, brand);
+            for (Map.Entry<Pattern, String> spoof : instance.getSettings().spoofBrands.entrySet()) {
+                if (spoof.getKey().matcher(brand.trim()).matches()) {
+                    onSpoof(instance, p, brand + " (" + spoof.getValue() + ")");
+                    break;
+                }
+            }
 
             ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
                 final String message = instance.getRawMessage("player-info")
@@ -138,6 +145,17 @@ public class DetectorManager implements Listener{
 
         final List<String> found = forbiddenMods(st, mods);
         if (!found.isEmpty()) punish(instance, p, String.join(", ", found), "alert-blacklist-mod");
+    }
+
+    /** Faux brand détecté (ex : "vanilla" avec des canaux de mods) : alerte, et sanction si activée. */
+    public static void onSpoof(ClientDetectorExtra instance, Player p, String detail) {
+        if (p.hasPermission("clientdetector.bypass.blacklist")) return;
+        if (instance.getSettings().blacklistEnabled && instance.getSettings().punishSpoof) {
+            punish(instance, p, detail, "alert-spoof");
+        } else {
+            instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-spoof")
+                    .replace("%player%", p.getName()).replace("%brand%", detail));
+        }
     }
 
     /** Gère le mode observation et les sanctions graduées, puis exécute les actions. */

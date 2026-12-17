@@ -5,6 +5,8 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /** Valeurs de config.yml lues une seule fois au chargement / reload, pour ne pas relire la config à chaque joueur. */
 public final class Settings{
@@ -49,6 +51,19 @@ public final class Settings{
     public final TreeMap<Integer,List<String>> graduatedSteps;
 
     public final boolean alertUnknownClient;
+
+    //DETECTION AVANCÉE
+    public final boolean spoofCheck;
+    public final boolean punishSpoof;
+    /** regex du brand -> nom du client qui l'imite */
+    public final LinkedHashMap<Pattern,String> spoofBrands;
+    public final boolean requireChannels;
+    /** mot-clé du brand -> espaces de noms dont au moins un doit être enregistré */
+    public final LinkedHashMap<String,List<String>> requiredChannels;
+    public final boolean signProbeEnabled;
+    public final int signProbeDelaySeconds;
+    /** clé de traduction -> nom du mod affiché */
+    public final LinkedHashMap<String,String> signProbeKeys;
 
     //WEBHOOKS
     public final boolean webhookAlertUnknown;
@@ -112,6 +127,32 @@ public final class Settings{
             final List<String> f=lowerList(c.getStringList("webhooks.embed.fields."+type));
             if(!f.isEmpty())embedFields.put(type,f);
         }
+        spoofCheck=c.getBoolean("detection.spoof-check",true);
+        punishSpoof=c.getBoolean("detection.punish-spoof",false);
+        spoofBrands=new LinkedHashMap<>();
+        for(final String line:c.getStringList("detection.spoof-brands")){
+            final int eq=line.lastIndexOf('=');
+            final String regex=(eq>0?line.substring(0,eq):line).trim();
+            try{
+                spoofBrands.put(Pattern.compile(regex,Pattern.CASE_INSENSITIVE),eq>0?line.substring(eq+1).trim():regex);
+            }catch(PatternSyntaxException ignored){}
+        }
+        requireChannels=c.getBoolean("detection.require-channels.enabled",false);
+        requiredChannels=new LinkedHashMap<>();
+        for(final String line:c.getStringList("detection.require-channels.rules")){
+            final int eq=line.indexOf('=');
+            if(eq<=0)continue;
+            requiredChannels.put(line.substring(0,eq).trim().toLowerCase(),lowerList(Arrays.asList(line.substring(eq+1).split(","))));
+        }
+        signProbeEnabled=c.getBoolean("detection.sign-probe.enabled",false);
+        signProbeDelaySeconds=Math.max(1,c.getInt("detection.sign-probe.delay-seconds",5));
+        signProbeKeys=new LinkedHashMap<>();
+        //Format "clé.de.traduction=Nom du mod" (liste, car les clés contiennent des points)
+        for(final String line:c.getStringList("detection.sign-probe.keys")){
+            final int eq=line.indexOf('=');
+            final String key=(eq>0?line.substring(0,eq):line).trim();
+            if(!key.isEmpty())signProbeKeys.put(key,eq>0?line.substring(eq+1).trim():key);
+        }
         webhookAlertBlacklist=c.getBoolean("webhooks.alert-blacklist",true);
         embedAvatarUrl=c.getString("webhooks.embed.avatar-url","https://mc-heads.net/avatar/%player%/64");
 
@@ -131,7 +172,7 @@ public final class Settings{
 
     private static List<String> lowerList(List<String> in){
         final List<String> out=new ArrayList<>();
-        for(final String s:in)if(s!=null&&!s.isEmpty())out.add(s.toLowerCase());
+        for(final String s:in)if(s!=null&&!s.trim().isEmpty())out.add(s.trim().toLowerCase());
         return List.copyOf(out);
     }
 
