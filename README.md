@@ -23,7 +23,10 @@
 - **⛔ Blacklist / Whitelist & Automated Actions:** Block forbidden clients **and mods**, or only allow specific clients, with custom actions (`KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`).
 - **🔨 LiteBans / LibertyBans / AdvancedBan Integration:** `BAN` actions use your punishment plugin (with reason and duration), or Paper's temporary bans in vanilla.
 - **🕵️ Fake Brand Detection:** Catches clients lying about their brand: "vanilla" with mod channels, and the fake Lunar brands sent by LiquidBounce and ThunderHack.
-- **🪧 Sign Probe (experimental):** Detects cheat clients that hide their brand and channels (Meteor, LiquidBounce, Aristois, BleachHack, Freecam, XRay...) by checking which mod translation keys the client knows.
+- **🪧 Sign Probe (experimental):** Detects cheat clients that hide their brand and channels (Meteor, LiquidBounce, Aristois, BleachHack, Freecam, XRay...) by checking which mod translation keys the client knows. Includes a control key to tell "clean" from "protected" clients, keybind detection, a double check, periodic re-checks and automatic probes when Grim or Vulcan flags a player.
+- **⚖️ Player Verdict:** One line per player (CLEAN / SUSPECT / CHEAT / PROTECTED) with the reasons, in `/cdetect info`, the GUI, Discord and PlaceholderAPI.
+- **🙈 Hider Mods & New Channels:** Flags mods made to hide other mods (OpSec, ExploitPreventer...), alerts on channels never seen on your server, fake Geyser players and odd brands.
+- **🏷️ Readable Mod Names:** Known legit mods are shown by name (Simple Voice Chat, Xaero's Minimap, Replay Mod...) instead of technical channel names.
 - **🆕 Unknown Client Alerts:** The staff is warned the first time a client never seen on the server shows up (often a new cheat client).
 - **🧪 Rule Tester:** `/cdetect test <brand> [mods...]` shows what your blacklist would do, without waiting for a player.
 - **🔁 Repeat Offenders:** A player kicked X times in Y minutes (rejoining in a loop) automatically gets a harsher punishment.
@@ -137,6 +140,7 @@ if (api.isHistoryEnabled()) {
 | `/cdetect list <client>` | Lists online players using a client (`bedrock` supported) | `clientdetector.admin` |
 | `/cdetect mods <player>` | Shows the detected mods of a player | `clientdetector.admin` |
 | `/cdetect strikes <player> [reset]` | Shows or clears the strikes of a player | `clientdetector.admin` |
+| `/cdetect probe <player>` | Runs the sign probe on a player and shows the result | `clientdetector.admin` |
 | `/cdetect test <brand> [mods...]` | Simulates a client against your blacklist, without punishing anyone | `clientdetector.admin` |
 | `/cdetect history <player>` | Shows the client history of a player | `clientdetector.admin` |
 | `/cdetect gui` | Opens the interactive clients menu | `clientdetector.admin` |
@@ -149,6 +153,7 @@ if (api.isHistoryEnabled()) {
 ### Special permissions
 - `clientdetector.admin`: Default permission for all admin commands (configurable with `permission` in `config.yml`).
 - `clientdetector.bypass.blacklist`: Lets a player bypass the blacklist.
+- `clientdetector.bypass.probe`: Skips the sign probe for a player.
 
 ---
 
@@ -160,6 +165,7 @@ if (api.isHistoryEnabled()) {
 | `%clientdetector_bedrock%` | Yes / No if the player is on Bedrock |
 | `%clientdetector_mods%` | List of detected mods |
 | `%clientdetector_mods_count%` | Number of detected mods |
+| `%clientdetector_verdict%` | Verdict of the player (CLEAN, SUSPECT, CHEAT, PROTECTED) |
 | `%clientdetector_count_<client>%` | Online players using this client (e.g. `%clientdetector_count_fabric%`) |
 | `%clientdetector_clients_count%` | Number of different clients online |
 
@@ -234,6 +240,40 @@ detection:
   # true: a fake brand is punished with the blacklist actions. false: staff alert only
   punish-spoof: false
   # Brands sent by cheat clients to pretend to be another client ("regex=Name")
+  # Brand containing "geyser" while Floodgate doesn't confirm the Bedrock player
+  fake-geyser-check: true
+  # Empty brand, or odd variant of "vanilla" (e.g. "Vanilla1")
+  blank-brand-check: true
+  # "Hider" mods, whose only purpose is to hide other mods: the player is marked SUSPECT
+  hider-mods:
+    - "opsec"
+    - "exploitpreventer"
+    - "noexploit"
+  # Alerts the staff when a client registers a channel never seen on this server (often a new mod)
+  alert-unknown-namespaces: true
+  # Readable names of known legit mods ("namespace=Name"), shown instead of the technical name
+  known-mods:
+    - "lunar=Lunar Client"
+    - "lunarclient=Lunar Client"
+    - "apollo=Lunar Client"
+    - "feather=Feather Client"
+    - "labymod=LabyMod"
+    - "labymod3=LabyMod"
+    - "badlion=Badlion Client"
+    - "essential=Essential"
+    - "replaymod=Replay Mod"
+    - "xaerominimap=Xaero's Minimap"
+    - "xaeroworldmap=Xaero's World Map"
+    - "voicechat=Simple Voice Chat"
+    - "fabric=Fabric API"
+    - "c=Fabric API"
+    - "forge=Forge"
+    - "fml=Forge"
+    - "worldedit=WorldEdit CUI"
+    - "journeymap=JourneyMap"
+    - "jei=JEI"
+    - "emi=EMI"
+    - "modmenu=Mod Menu"
   spoof-brands:
     - "^lunarclient:v2\\.21\\.33-2612$=LiquidBounce (fake Lunar)"
     - "^lunarclient:1\\.20\\.(4|1)$=ThunderHack (fake Lunar)"
@@ -252,7 +292,19 @@ detection:
   sign-probe:
     enabled: false
     delay-seconds: 5
-    # "translation.key=Mod name" (detected names are compared to blacklist.restricted-mods)
+    # Runs the probe again every X minutes (0 = only on join). Some players inject their cheat later
+    recheck-minutes: 0
+    # If the client doesn't reply or doesn't translate the control key, probe again before marking it PROTECTED
+    double-check: true
+    # Runs a probe when an anticheat flags the player (events are found automatically if they exist)
+    on-anticheat-flag:
+      enabled: true
+      cooldown-minutes: 10
+      events:
+        - "ac.grim.grimac.api.events.FlagEvent"
+        - "me.frep.vulcan.api.event.VulcanFlagEvent"
+    # "translation.key=Mod name", or "keybind:key=Name" for mods detected through their keybind (Freecam, Wurst...)
+    # Detected names are compared to blacklist.restricted-mods
     keys:
       - "key.meteor-client.open-gui=Meteor Client"
       - "key.category.meteor-client.meteor-client=Meteor Client"
@@ -260,27 +312,27 @@ detection:
       - "modmenu.descriptionTranslation.meteorist=Meteorist"
       - "liquidbounce.module.killaura.name=LiquidBounce"
       - "descriptions.combat.aura=ThunderHack"
-      - "key.wurst.zoom=Wurst"
+      - "keybind:key.wurst.zoom=Wurst"
       - "bleachhack.module.killaura=BleachHack"
       - "emc.module.killaura.name=Aristois"
       - "coffee.module.killaura.name=Coffee Client"
       - "addon.trouser-streak.name=Trouser Streak"
       - "addon.glazed.name=Glazed"
       - "key.ui-utils.restore_screen=Ui Utils"
-      - "key.lumina.open_click_gui=Lumina"
-      - "key.killaura=KillAura"
-      - "key.freecam.toggle=Freecam"
-      - "xray.config.toggle=XRay"
+      - "keybind:key.lumina.open_click_gui=Lumina"
+      - "keybind:key.killaura=KillAura"
+      - "keybind:key.freecam.toggle=Freecam"
+      - "keybind:xray.config.toggle=XRay"
       - "xray.mod_name=XRay"
-      - "key.xtoxray.toggle=XRay"
-      - "key.chestesp.toggle=ChestESP"
+      - "keybind:key.xtoxray.toggle=XRay"
+      - "keybind:key.chestesp.toggle=ChestESP"
       - "cracker.already=SeedCrackerX"
       - "settings.antiXrayMode=SeedCrackerX"
       - "key.wdl.startStop=World Downloader"
       - "swd.screen.config.title=World Downloader"
-      - "key.autofish.open_gui=AutoFish"
+      - "keybind:key.autofish.open_gui=AutoFish"
       - "autoclicker-fabric.hud.holding=AutoClicker"
-      - "key.auto-clicker_.toggle=AutoClicker"
+      - "keybind:key.auto-clicker_.toggle=AutoClicker"
       - "key.antiafk.toggle=AntiAFK"
       - "baritone.setting.allowBreak=Baritone"
 
@@ -319,7 +371,7 @@ webhooks:
       unknown: "#AA55FF"
     # Fields shown in each embed type, in order.
     # Available: player, uuid, client, bedrock, mods, mods-count
-    # + change: old, new | blacklist: reason, strike
+    # + change: old, new | blacklist: reason, strike | verdict
     fields:
       join: ["player", "client", "bedrock", "mods"]
       change: ["player", "old", "new"]

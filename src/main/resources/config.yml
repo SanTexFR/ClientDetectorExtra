@@ -51,6 +51,40 @@ detection:
   # true : un faux brand est sanctionné avec les actions de la blacklist. false : simple alerte au staff
   punish-spoof: false
   # Brands que des clients de triche envoient pour se faire passer pour un autre client ("regex=Nom")
+  # Brand qui contient "geyser" alors que Floodgate ne confirme pas le joueur Bedrock
+  fake-geyser-check: true
+  # Brand vide, ou variante bizarre de "vanilla" (ex : "Vanilla1")
+  blank-brand-check: true
+  # Mods "masqueurs", dont le seul but est de cacher les autres mods : le joueur est marqué SUSPECT
+  hider-mods:
+    - "opsec"
+    - "exploitpreventer"
+    - "noexploit"
+  # Prévient le staff quand un client enregistre un canal jamais vu sur le serveur (souvent un nouveau mod)
+  alert-unknown-namespaces: true
+  # Noms lisibles des mods légitimes connus ("namespace=Nom"), affichés à la place du nom technique
+  known-mods:
+    - "lunar=Lunar Client"
+    - "lunarclient=Lunar Client"
+    - "apollo=Lunar Client"
+    - "feather=Feather Client"
+    - "labymod=LabyMod"
+    - "labymod3=LabyMod"
+    - "badlion=Badlion Client"
+    - "essential=Essential"
+    - "replaymod=Replay Mod"
+    - "xaerominimap=Xaero's Minimap"
+    - "xaeroworldmap=Xaero's World Map"
+    - "voicechat=Simple Voice Chat"
+    - "fabric=Fabric API"
+    - "c=Fabric API"
+    - "forge=Forge"
+    - "fml=Forge"
+    - "worldedit=WorldEdit CUI"
+    - "journeymap=JourneyMap"
+    - "jei=JEI"
+    - "emi=EMI"
+    - "modmenu=Mod Menu"
   spoof-brands:
     - "^lunarclient:v2\\.21\\.33-2612$=LiquidBounce (faux Lunar)"
     - "^lunarclient:1\\.20\\.(4|1)$=ThunderHack (faux Lunar)"
@@ -69,7 +103,19 @@ detection:
   sign-probe:
     enabled: false
     delay-seconds: 5
-    # "clé.de.traduction=Nom du mod" (les noms détectés sont comparés à blacklist.restricted-mods)
+    # Relance la sonde toutes les X minutes (0 = seulement à la connexion). Certains joueurs injectent leur cheat plus tard
+    recheck-minutes: 0
+    # Si le client ne répond pas ou ne traduit pas la clé de contrôle, on refait une sonde avant de le marquer PROTÉGÉ
+    double-check: true
+    # Lance une sonde quand un anticheat signale le joueur (événements trouvés automatiquement s'ils existent)
+    on-anticheat-flag:
+      enabled: true
+      cooldown-minutes: 10
+      events:
+        - "ac.grim.grimac.api.events.FlagEvent"
+        - "me.frep.vulcan.api.event.VulcanFlagEvent"
+    # "clé.de.traduction=Nom du mod", ou "keybind:clé=Nom" pour les mods détectés par leur touche (Freecam, Wurst...)
+    # Les noms détectés sont comparés à blacklist.restricted-mods
     keys:
       - "key.meteor-client.open-gui=Meteor Client"
       - "key.category.meteor-client.meteor-client=Meteor Client"
@@ -77,27 +123,27 @@ detection:
       - "modmenu.descriptionTranslation.meteorist=Meteorist"
       - "liquidbounce.module.killaura.name=LiquidBounce"
       - "descriptions.combat.aura=ThunderHack"
-      - "key.wurst.zoom=Wurst"
+      - "keybind:key.wurst.zoom=Wurst"
       - "bleachhack.module.killaura=BleachHack"
       - "emc.module.killaura.name=Aristois"
       - "coffee.module.killaura.name=Coffee Client"
       - "addon.trouser-streak.name=Trouser Streak"
       - "addon.glazed.name=Glazed"
       - "key.ui-utils.restore_screen=Ui Utils"
-      - "key.lumina.open_click_gui=Lumina"
-      - "key.killaura=KillAura"
-      - "key.freecam.toggle=Freecam"
-      - "xray.config.toggle=XRay"
+      - "keybind:key.lumina.open_click_gui=Lumina"
+      - "keybind:key.killaura=KillAura"
+      - "keybind:key.freecam.toggle=Freecam"
+      - "keybind:xray.config.toggle=XRay"
       - "xray.mod_name=XRay"
-      - "key.xtoxray.toggle=XRay"
-      - "key.chestesp.toggle=ChestESP"
+      - "keybind:key.xtoxray.toggle=XRay"
+      - "keybind:key.chestesp.toggle=ChestESP"
       - "cracker.already=SeedCrackerX"
       - "settings.antiXrayMode=SeedCrackerX"
       - "key.wdl.startStop=World Downloader"
       - "swd.screen.config.title=World Downloader"
-      - "key.autofish.open_gui=AutoFish"
+      - "keybind:key.autofish.open_gui=AutoFish"
       - "autoclicker-fabric.hud.holding=AutoClicker"
-      - "key.auto-clicker_.toggle=AutoClicker"
+      - "keybind:key.auto-clicker_.toggle=AutoClicker"
       - "key.antiafk.toggle=AntiAFK"
       - "baritone.setting.allowBreak=Baritone"
 
@@ -136,7 +182,7 @@ webhooks:
       unknown: "#AA55FF"
     # Champs affichés dans chaque type d'embed, dans l'ordre.
     # Disponibles : player, uuid, client, bedrock, mods, mods-count
-    # + change : old, new | blacklist : reason, strike
+    # + change : old, new | blacklist : reason, strike | verdict
     fields:
       join: ["player", "client", "bedrock", "mods"]
       change: ["player", "old", "new"]

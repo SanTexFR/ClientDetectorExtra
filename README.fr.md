@@ -16,7 +16,10 @@
 - **⛔ Blacklist / Whitelist & Actions Automatiques :** Blocage de clients **et de mods** non autorisés, ou autorisation de certains clients uniquement, avec sanctions personnalisées (`KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`).
 - **🔨 Intégration LiteBans / LibertyBans / AdvancedBan :** Les actions `BAN` passent par ton plugin de sanctions (avec raison et durée), ou par les bans temporaires de Paper en vanilla.
 - **🕵️ Détection des faux brands :** Repère les clients qui mentent sur leur brand : « vanilla » avec des canaux de mods, et les faux brands Lunar envoyés par LiquidBounce et ThunderHack.
-- **🪧 Sonde par panneau (expérimental) :** Détecte les clients de triche qui cachent leur brand et leurs canaux (Meteor, LiquidBounce, Aristois, BleachHack, Freecam, XRay...) en vérifiant quelles clés de traduction de mods le client connaît.
+- **🪧 Sonde par panneau (expérimental) :** Détecte les clients de triche qui cachent leur brand et leurs canaux (Meteor, LiquidBounce, Aristois, BleachHack, Freecam, XRay...) en vérifiant quelles clés de traduction de mods le client connaît. Avec une clé de contrôle pour distinguer un client « clean » d'un client « protégé », la détection par touche, une double vérification, des re-vérifications régulières et une sonde automatique quand Grim ou Vulcan signale un joueur.
+- **⚖️ Verdict par joueur :** Une ligne par joueur (CLEAN / SUSPECT / TRICHE / PROTÉGÉ) avec les raisons, dans `/cdetect info`, le GUI, Discord et PlaceholderAPI.
+- **🙈 Mods masqueurs & nouveaux canaux :** Signale les mods faits pour cacher les autres (OpSec, ExploitPreventer...), les canaux jamais vus sur le serveur, les faux joueurs Geyser et les brands bizarres.
+- **🏷️ Noms de mods lisibles :** Les mods légitimes connus sont affichés par leur nom (Simple Voice Chat, Xaero's Minimap, Replay Mod...) au lieu du nom technique.
 - **🆕 Alerte client inconnu :** Le staff est prévenu la première fois qu'un client jamais vu sur le serveur apparaît (souvent un nouveau client de triche).
 - **🧪 Testeur de règles :** `/cdetect test <brand> [mods...]` montre ce que ta blacklist ferait, sans attendre qu'un joueur se connecte.
 - **🔁 Récidive :** Un joueur kick X fois en Y minutes (qui se reconnecte en boucle) reçoit automatiquement une sanction plus lourde.
@@ -142,6 +145,7 @@ if (api.isHistoryEnabled()) {
 | `/cdetect lookup <joueur>` | Fiche complète d'un joueur, même hors ligne | `clientdetector.admin` |
 | `/cdetect export <history\|stats> [durée]` | Exporte l'historique ou les stats en CSV (`plugins/ClientDetectorExtra/exports/`) | `clientdetector.admin` |
 | `/cdetect strikes <joueur> [reset]` | Affiche ou efface les infractions d'un joueur | `clientdetector.admin` |
+| `/cdetect probe <joueur>` | Lance la sonde par panneau sur un joueur et affiche le résultat | `clientdetector.admin` |
 | `/cdetect test <brand> [mods...]` | Simule un client sur ta blacklist, sans sanctionner personne | `clientdetector.admin` |
 | `/cdetect history <joueur>` | Affiche l'historique des clients d'un joueur | `clientdetector.admin` |
 | `/cdetect gui` | Ouvre le menu interactif répertoriant les clients actifs | `clientdetector.admin` |
@@ -153,6 +157,7 @@ if (api.isHistoryEnabled()) {
 ### Permissions spéciales :
 - `clientdetector.admin` : Donnée par défaut pour toutes les commandes d'administration.
 - `clientdetector.bypass.blacklist` : Permet à un joueur de contourner les sanctions de la blacklist.
+- `clientdetector.bypass.probe` : Exclut un joueur de la sonde par panneau.
 
 > 💡 La permission admin est configurable via l'option `permission` du `config.yml`.
 
@@ -166,6 +171,7 @@ if (api.isHistoryEnabled()) {
 | `%clientdetector_bedrock%` | Oui / Non selon si le joueur est sur Bedrock |
 | `%clientdetector_mods%` | Liste des mods détectés |
 | `%clientdetector_mods_count%` | Nombre de mods détectés |
+| `%clientdetector_verdict%` | Verdict du joueur (CLEAN, SUSPECT, TRICHE, PROTÉGÉ) |
 | `%clientdetector_count_<client>%` | Nombre de joueurs connectés avec ce client (ex : `%clientdetector_count_fabric%`) |
 | `%clientdetector_clients_count%` | Nombre de clients différents connectés |
 
@@ -241,6 +247,40 @@ detection:
   # true : un faux brand est sanctionné avec les actions de la blacklist. false : simple alerte au staff
   punish-spoof: false
   # Brands que des clients de triche envoient pour se faire passer pour un autre client ("regex=Nom")
+  # Brand qui contient "geyser" alors que Floodgate ne confirme pas le joueur Bedrock
+  fake-geyser-check: true
+  # Brand vide, ou variante bizarre de "vanilla" (ex : "Vanilla1")
+  blank-brand-check: true
+  # Mods "masqueurs", dont le seul but est de cacher les autres mods : le joueur est marqué SUSPECT
+  hider-mods:
+    - "opsec"
+    - "exploitpreventer"
+    - "noexploit"
+  # Prévient le staff quand un client enregistre un canal jamais vu sur le serveur (souvent un nouveau mod)
+  alert-unknown-namespaces: true
+  # Noms lisibles des mods légitimes connus ("namespace=Nom"), affichés à la place du nom technique
+  known-mods:
+    - "lunar=Lunar Client"
+    - "lunarclient=Lunar Client"
+    - "apollo=Lunar Client"
+    - "feather=Feather Client"
+    - "labymod=LabyMod"
+    - "labymod3=LabyMod"
+    - "badlion=Badlion Client"
+    - "essential=Essential"
+    - "replaymod=Replay Mod"
+    - "xaerominimap=Xaero's Minimap"
+    - "xaeroworldmap=Xaero's World Map"
+    - "voicechat=Simple Voice Chat"
+    - "fabric=Fabric API"
+    - "c=Fabric API"
+    - "forge=Forge"
+    - "fml=Forge"
+    - "worldedit=WorldEdit CUI"
+    - "journeymap=JourneyMap"
+    - "jei=JEI"
+    - "emi=EMI"
+    - "modmenu=Mod Menu"
   spoof-brands:
     - "^lunarclient:v2\\.21\\.33-2612$=LiquidBounce (faux Lunar)"
     - "^lunarclient:1\\.20\\.(4|1)$=ThunderHack (faux Lunar)"
@@ -259,7 +299,19 @@ detection:
   sign-probe:
     enabled: false
     delay-seconds: 5
-    # "clé.de.traduction=Nom du mod" (les noms détectés sont comparés à blacklist.restricted-mods)
+    # Relance la sonde toutes les X minutes (0 = seulement à la connexion). Certains joueurs injectent leur cheat plus tard
+    recheck-minutes: 0
+    # Si le client ne répond pas ou ne traduit pas la clé de contrôle, on refait une sonde avant de le marquer PROTÉGÉ
+    double-check: true
+    # Lance une sonde quand un anticheat signale le joueur (événements trouvés automatiquement s'ils existent)
+    on-anticheat-flag:
+      enabled: true
+      cooldown-minutes: 10
+      events:
+        - "ac.grim.grimac.api.events.FlagEvent"
+        - "me.frep.vulcan.api.event.VulcanFlagEvent"
+    # "clé.de.traduction=Nom du mod", ou "keybind:clé=Nom" pour les mods détectés par leur touche (Freecam, Wurst...)
+    # Les noms détectés sont comparés à blacklist.restricted-mods
     keys:
       - "key.meteor-client.open-gui=Meteor Client"
       - "key.category.meteor-client.meteor-client=Meteor Client"
@@ -267,27 +319,27 @@ detection:
       - "modmenu.descriptionTranslation.meteorist=Meteorist"
       - "liquidbounce.module.killaura.name=LiquidBounce"
       - "descriptions.combat.aura=ThunderHack"
-      - "key.wurst.zoom=Wurst"
+      - "keybind:key.wurst.zoom=Wurst"
       - "bleachhack.module.killaura=BleachHack"
       - "emc.module.killaura.name=Aristois"
       - "coffee.module.killaura.name=Coffee Client"
       - "addon.trouser-streak.name=Trouser Streak"
       - "addon.glazed.name=Glazed"
       - "key.ui-utils.restore_screen=Ui Utils"
-      - "key.lumina.open_click_gui=Lumina"
-      - "key.killaura=KillAura"
-      - "key.freecam.toggle=Freecam"
-      - "xray.config.toggle=XRay"
+      - "keybind:key.lumina.open_click_gui=Lumina"
+      - "keybind:key.killaura=KillAura"
+      - "keybind:key.freecam.toggle=Freecam"
+      - "keybind:xray.config.toggle=XRay"
       - "xray.mod_name=XRay"
-      - "key.xtoxray.toggle=XRay"
-      - "key.chestesp.toggle=ChestESP"
+      - "keybind:key.xtoxray.toggle=XRay"
+      - "keybind:key.chestesp.toggle=ChestESP"
       - "cracker.already=SeedCrackerX"
       - "settings.antiXrayMode=SeedCrackerX"
       - "key.wdl.startStop=World Downloader"
       - "swd.screen.config.title=World Downloader"
-      - "key.autofish.open_gui=AutoFish"
+      - "keybind:key.autofish.open_gui=AutoFish"
       - "autoclicker-fabric.hud.holding=AutoClicker"
-      - "key.auto-clicker_.toggle=AutoClicker"
+      - "keybind:key.auto-clicker_.toggle=AutoClicker"
       - "key.antiafk.toggle=AntiAFK"
       - "baritone.setting.allowBreak=Baritone"
 
@@ -326,7 +378,7 @@ webhooks:
       unknown: "#AA55FF"
     # Champs affichés dans chaque type d'embed, dans l'ordre.
     # Disponibles : player, uuid, client, bedrock, mods, mods-count
-    # + change : old, new | blacklist : reason, strike
+    # + change : old, new | blacklist : reason, strike | verdict
     fields:
       join: ["player", "client", "bedrock", "mods"]
       change: ["player", "old", "new"]
