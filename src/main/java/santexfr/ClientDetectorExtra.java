@@ -2,6 +2,7 @@ package santexfr;
 
 import com.cjcrafter.foliascheduler.FoliaCompatibility;
 import com.cjcrafter.foliascheduler.ServerImplementation;
+import com.cjcrafter.foliascheduler.TaskImplementation;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -20,6 +21,7 @@ import santexfr.internal.ClientDetectorProvider;
 import santexfr.internal.ClientPlaceholders;
 import santexfr.internal.HistoryManager;
 import santexfr.internal.ModChannelListener;
+import santexfr.utils.ConfigUpdater;
 import santexfr.utils.DiscordWebhook;
 
 import java.io.File;
@@ -35,6 +37,9 @@ import java.util.stream.Collectors;
 
 @SuppressWarnings({"unused","UnusedReturnValue"})
 public final class ClientDetectorExtra extends JavaPlugin{
+    /** Fichiers de langue fournis dans le jar. */
+    public static final String[] LANGUAGES={"fr","en","es","de","pt"};
+
     //VARIABLES(INSTANCES)
     private static ServerImplementation serverImplementation;
 
@@ -58,7 +63,8 @@ public final class ClientDetectorExtra extends JavaPlugin{
     private Settings settings;
     private NamespacedKey alertsKey;
 
-    private HistoryManager historyManager;
+    private volatile HistoryManager historyManager;
+    private TaskImplementation<?> flushTask;
 
     private final@NotNull ConcurrentHashMap<@NotNull String,@NotNull String>msgCache=new ConcurrentHashMap<>();
     private final@NotNull ConcurrentHashMap<@NotNull String,@NotNull String>rawMiniCache=new ConcurrentHashMap<>();
@@ -87,23 +93,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
         getServer().getMessenger().registerIncomingPluginChannel(this,"minecraft:brand",new BrandMessageListener());
         getServer().getPluginManager().registerEvents(new ModChannelListener(),this);
 
-        if(getConfig().getBoolean("history.enabled",true)){
-            historyManager=new HistoryManager(this);
-            if(!historyManager.init())historyManager=null;
-            else{
-                //Écritures groupées : la file d'attente est vidée toutes les 3 secondes
-                final HistoryManager hm=historyManager;
-                getServerImplementation().async().runAtFixedRate(hm::flush,60L,60L);
-            }
-            if(historyManager!=null&&settings.historyRetentionDays>0){
-                final int days=settings.historyRetentionDays;
-                final HistoryManager hm=historyManager;
-                getServerImplementation().async().runNow(()->{
-                    final int removed=hm.purge(System.currentTimeMillis()-days*86_400_000L);
-                    if(removed>0)getLogger().info("Historique : "+removed+" entrée(s) de plus de "+days+" jours supprimée(s).");
-                });
-            }
-        }
+        startHistory();
 
         if(getServer().getPluginManager().getPlugin("PlaceholderAPI")!=null){
             new ClientPlaceholders(this).register();
@@ -119,7 +109,43 @@ public final class ClientDetectorExtra extends JavaPlugin{
     @Override
     public void onDisable(){
         msgCache.clear();
-        if(historyManager!=null)historyManager.close();
+        stopHistory();
+    }
+
+    /** Ouvre l'historique (SQLite/MySQL) si activé, avec l'écriture groupée et le nettoyage. */
+    private void startHistory(){
+        if(!getConfig().getBoolean("history.enabled",true))return;
+        final HistoryManager hm=new HistoryManager(this);
+        if(!hm.init())return;
+        historyManager=hm;
+        //Écritures groupées : la file d'attente est vidée toutes les 3 secondes
+        flushTask=getServerImplementation().async().runAtFixedRate(hm::flush,60L,60L);
+        if(settings.historyRetentionDays>0){
+            final int days=settings.historyRetentionDays;
+            getServerImplementation().async().runNow(()->{
+                final int removed=hm.purge(System.currentTimeMillis()-days*86_400_000L);
+                if(removed>0)getLogger().info("Historique : "+removed+" entrée(s) de plus de "+days+" jours supprimée(s).");
+            });
+        }
+    }
+
+    private void stopHistory(){
+        if(flushTask!=null){
+            flushTask.cancel();
+            flushTask=null;
+        }
+        if(historyManager!=null){
+            final HistoryManager old=historyManager;
+            historyManager=null;
+            old.close();
+        }
+    }
+
+    /** /cdetect reload : config, langues, et reconnexion de l'historique (changement SQLite/MySQL, activation...). */
+    public void reloadAll(){
+        loadConfiguration();
+        stopHistory();
+        startHistory();
     }
 
     public@Nullable HistoryManager getHistoryManager(){
@@ -136,6 +162,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
 
     //METHODS(CONFIG)
     public void loadConfiguration(){
+        ConfigUpdater.update(this);
         reloadConfig();
         this.settings=new Settings(getConfig());
         this.checkForUpdate=getConfig().getBoolean("check-for-update",true);
@@ -149,7 +176,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
 
         //LANG
         final String lang=getConfig().getString("language","fr").toLowerCase();
-        for(final String l:new String[]{"fr","en"}){
+        for(final String l:LANGUAGES){
             if(!new File(getDataFolder(),"lang/"+l+".yml").exists())saveResource("lang/"+l+".yml",false);
         }
         File langFile=new File(getDataFolder(),"lang/"+lang+".yml");
@@ -158,7 +185,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
             langFile=new File(getDataFolder(),"lang/fr.yml");
         }
         final YamlConfiguration langCfg=YamlConfiguration.loadConfiguration(langFile);
-        final InputStream def=getResource("lang/"+(lang.equals("en")?"en":"fr")+".yml");
+        final InputStream def=getResource("lang/"+(List.of(LANGUAGES).contains(lang)?lang:"fr")+".yml");
         if(def!=null)langCfg.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(def,StandardCharsets.UTF_8)));
 
         final Map<String,Object>raw=new LinkedHashMap<>();
