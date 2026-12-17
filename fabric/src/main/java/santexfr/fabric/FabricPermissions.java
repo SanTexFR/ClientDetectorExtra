@@ -1,7 +1,7 @@
 package santexfr.fabric;
 
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.NotNull;
 
@@ -25,7 +25,7 @@ final class FabricPermissions{
     }
 
     static boolean has(@NotNull CommandSourceStack source,@NotNull String permission,boolean opDefault){
-        final boolean fallback=opDefault&&Commands.LEVEL_GAMEMASTERS.check(source.permissions());
+        final boolean fallback=opDefault&&source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
         final Method m=method();
         if(m==null)return fallback;
         try{

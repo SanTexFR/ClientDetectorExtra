@@ -3,21 +3,14 @@ package santexfr.fabric;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
-import net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.DyeColor;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.SignBlockEntity;
-import net.minecraft.world.level.block.entity.SignText;
-import net.minecraft.world.level.block.entity.SignTextSlot;
-import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import santexfr.common.Settings;
+import santexfr.fabric.compat.SignCompat;
 import santexfr.common.VerdictStore;
 import santexfr.common.rules.Rule;
 
@@ -118,16 +111,9 @@ public final class FabricSignProbe{
         while(lines.size()<3)lines.add(Component.empty());
         lines.add(Component.literal(nonce));
 
-        final BlockState state=Blocks.OAK_SIGN.defaultBlockState();
-        final SignBlockEntity sign=new SignBlockEntity(pos,state);
-        sign.setLevel(level);
-        sign.setText(new SignText(lines,lines,DyeColor.BLACK,false),SignTextSlot.FRONT);
-
         pending.put(p.getUUID(),new Pending(pos,nonce,keys));
         plugin.debug("Sonde panneau pour "+p.getPlainTextName()+" : "+keys);
-        p.connection.send(new ClientboundBlockUpdatePacket(pos,state));
-        p.connection.send(ClientboundBlockEntityDataPacket.create(sign));
-        p.connection.send(new ClientboundOpenSignEditorPacket(pos,SignTextSlot.FRONT));
+        SignCompat.openFakeSign(p,pos,lines);
         //Fermer l'écran fait renvoyer le texte du panneau par le client
         final UUID id=p.getUUID();
         final BlockPos signPos=pos;

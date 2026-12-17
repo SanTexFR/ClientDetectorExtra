@@ -1,0 +1,6 @@
+name: ClientDetectorExtra
+version: '${version}'
+main: santexfr.bungee.ClientDetectorBungee
+author: SantexFR
+description: Client & mod detection for your whole network
+softDepends: [floodgate, LiteBans, LibertyBans, AdvancedBan]
