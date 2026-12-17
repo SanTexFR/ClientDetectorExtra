@@ -4,7 +4,7 @@ plugins {
 
 // Jar universel : réunit les jars de chaque plateforme. Chaque plateforme ne lit que son propre
 // descripteur (plugin.yml, velocity-plugin.json, fabric.mod.json) et ne charge que ses classes.
-val platforms = listOf(":paper", ":velocity", ":fabric")
+val platforms = listOf(":paper", ":velocity", ":fabric", ":bungee")
 
 tasks.shadowJar {
     archiveBaseName.set("ClientDetectorExtra-Universal")

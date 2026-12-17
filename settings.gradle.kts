@@ -8,4 +8,4 @@ pluginManagement {
 
 rootProject.name = "ClientDetectorExtra"
 
-include("common", "paper", "velocity", "fabric", "universal")
+include("common", "paper", "velocity", "fabric", "bungee", "universal")
