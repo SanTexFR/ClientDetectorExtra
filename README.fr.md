@@ -49,7 +49,7 @@
 | **API Minecraft** | Paper / Folia 1.17+ |
 | **Forks Supportés** | Paper, Folia, Canvas, Purpur, Pufferfish |
 | **Proxy** | Velocity 3.4+, BungeeCord / Waterfall |
-| **Fabric** | Minecraft 26.3, Fabric API, Java 25 |
+| **Fabric** | Minecraft 26.1 à 26.4 (un jar par version), Fabric API, Java 25 |
 | **Dépendances Shaded** | `foliascheduler`, `fastboard`, `bStats`, `HikariCP` |
 | **Dépendances Optionnelles** | `PlaceholderAPI`, `Floodgate` |
 | **Stockage** | SQLite (par défaut) ou MySQL (pool HikariCP, écritures groupées) |
@@ -157,7 +157,7 @@ Autres conditions : `brand-not` (whitelist), `no-channels`, `mods` (mods détect
 
 ## 🧵 Fabric (mod serveur)
 
-Mets `ClientDetectorExtra-Fabric.jar` (ou le jar universel) dans le dossier `mods/` de ton serveur, avec Fabric API (Minecraft 26.3, Java 25). La config est dans `config/clientdetectorextra/`.
+Mets le jar Fabric de ta version de Minecraft dans le dossier `mods/` de ton serveur, avec Fabric API (Java 25) : `ClientDetectorExtra-Fabric-26.1.jar`, `-26.2`, `-26.3` ou `-26.4`. Le jar universel contient celui de la 26.4. La config est dans `config/clientdetectorextra/`.
 - Détection du brand et des canaux, les mêmes règles, verdicts, alertes et webhooks Discord.
 - Sanctions : `KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`, récidive et délai de grâce.
 - Bans : `vanilla` (liste de bans du serveur, durées gérées), `proxy` (appliqué par ClientDetectorExtra sur Velocity avec le plugin de sanctions du proxy) ou `custom`.
@@ -238,7 +238,7 @@ Pour compiler le projet vous-même :
 ```bash
 ./gradlew build
 ```
-Les jars sont dans `paper/build/libs/` (Paper), `velocity/build/libs/` (Velocity), `fabric/build/libs/` (Fabric), `bungee/build/libs/` (BungeeCord) et `universal/build/libs/` (compatible partout).
+Les jars sont dans `paper/build/libs/` (Paper), `velocity/build/libs/` (Velocity), `fabric/versions/<version>/build/libs/` (Fabric), `bungee/build/libs/` (BungeeCord) et `universal/build/libs/` (compatible partout).
 
 ---
 
