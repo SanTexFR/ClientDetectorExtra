@@ -1,0 +1,25 @@
+# ClientDetectorExtra - signatures de triche téléchargées par le plugin (signatures.enabled dans la config).
+# Les valeurs ne servent que dans les règles qui contiennent "@remote" (cheat-clients, cheat-mods par défaut).
+# Mots-clés seulement (pas de regex), en minuscules. Un mot-clé qui toucherait un client légitime est refusé par le plugin.
+# Augmente "version" à chaque modification.
+version: 1
+
+[brands]
+rusherhack
+kamiblue
+salhack
+konas
+3arthh4ck
+pyroclient
+
+[mods]
+rusherhack
+kamiblue
+salhack
+konas
+3arthh4ck
+boze
+seedcracker
+
+[probe-keys]
+# clé.de.traduction=Nom du mod   ou   keybind:clé=Nom
