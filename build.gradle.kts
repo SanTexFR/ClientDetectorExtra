@@ -1,5 +1,5 @@
+// Le projet racine ne produit aucun jar : les jars à utiliser sont dans paper/build/libs et universal/build/libs
 plugins {
-    java
     id("com.gradleup.shadow") version "9.2.2" apply false
 }
 

@@ -33,8 +33,8 @@ tasks.shadowJar {
 }
 
 tasks.jar {
-    // Jar sans dépendances, inutile à publier
-    archiveClassifier.set("plain")
+    // Jar sans dépendances, inutilisable seul : seul le jar shadow (ClientDetectorExtra-Paper) est produit
+    enabled = false
 }
 
 tasks.build {
