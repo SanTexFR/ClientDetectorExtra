@@ -7,6 +7,7 @@ import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
 import santexfr.Settings;
 import santexfr.internal.ModChannelListener;
+import santexfr.internal.Verdicts;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -40,9 +41,10 @@ public final class WebhookNotifier{
         final String brand=DetectorManager.getBrandOf(p);
         all.putIfAbsent("client",brand!=null?brand:ClientDetectorExtra.getApi().getClientBrand(p));
         all.putIfAbsent("bedrock",strip(inst.yesNo(ClientDetectorExtra.getApi().isBedrock(p))));
-        final List<String> mods=ModChannelListener.getMods(p);
+        final List<String> mods=ModChannelListener.getModsDisplay(p);
         all.putIfAbsent("mods",mods.isEmpty()?"-":String.join(", ",mods));
         all.putIfAbsent("mods-count",String.valueOf(mods.size()));
+        all.putIfAbsent("verdict",strip(Verdicts.display(p)));
 
         final String mention=st.webhookMentionOn.contains(type)?st.webhookMention:"";
 

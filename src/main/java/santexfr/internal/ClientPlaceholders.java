@@ -40,7 +40,8 @@ public class ClientPlaceholders extends PlaceholderExpansion{
         return switch(lower){
             case "brand"->ClientDetectorExtra.getApi().getClientBrand(p);
             case "bedrock"->plugin.yesNo(ClientDetectorExtra.getApi().isBedrock(p));
-            case "mods"->String.join(", ",ModChannelListener.getMods(p));
+            case "mods"->String.join(", ",ModChannelListener.getModsDisplay(p));
+            case "verdict"->Verdicts.display(p).replaceAll("§.","");
             case "mods_count"->String.valueOf(ModChannelListener.getMods(p).size());
             default->null;
         };

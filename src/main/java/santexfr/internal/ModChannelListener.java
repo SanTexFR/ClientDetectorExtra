@@ -11,6 +11,10 @@ import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
 import santexfr.events.PlayerModsDetectEvent;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -38,6 +42,7 @@ public class ModChannelListener implements Listener{
                 Bukkit.getPluginManager().callEvent(new PlayerModsDetectEvent(p,list));
                 DetectorManager.checkMods(ClientDetectorExtra.getInstance(),p,list);
                 checkSpoof(p);
+                checkUnknownNamespaces(p);
             },60L);
         }
     }
@@ -77,6 +82,64 @@ public class ModChannelListener implements Listener{
         if(foreign.isEmpty())return;
         Collections.sort(foreign);
         DetectorManager.onSpoof(inst,p,"vanilla + "+String.join(", ",foreign));
+    }
+
+    //Espaces de noms déjà vus sur le serveur (fichier known-namespaces.txt)
+    private static final Set<String> knownNamespaces=ConcurrentHashMap.newKeySet();
+    private static volatile boolean namespacesLoaded;
+    private static volatile boolean learningNamespaces;
+
+    private static synchronized void loadNamespaces(){
+        if(namespacesLoaded)return;
+        namespacesLoaded=true;
+        final File file=new File(ClientDetectorExtra.getInstance().getDataFolder(),"known-namespaces.txt");
+        learningNamespaces=!file.exists();
+        if(learningNamespaces)return;
+        try{
+            for(final String line:Files.readAllLines(file.toPath(),StandardCharsets.UTF_8))
+                if(!line.isBlank())knownNamespaces.add(line.trim().toLowerCase());
+        }catch(IOException e){
+            ClientDetectorExtra.getInstance().getLogger().warning("Lecture de known-namespaces.txt impossible : "+e.getMessage());
+        }
+    }
+
+    /** Prévient le staff quand un client enregistre un canal jamais vu sur le serveur (souvent un nouveau mod). */
+    private static void checkUnknownNamespaces(@NotNull Player p){
+        final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
+        if(!inst.getSettings().alertUnknownNamespaces)return;
+        loadNamespaces();
+        final List<String> fresh=new ArrayList<>();
+        for(final String ns:getMods(p))if(knownNamespaces.add(ns))fresh.add(ns);
+        if(fresh.isEmpty())return;
+        ClientDetectorExtra.getServerImplementation().async().runNow(()->{
+            try{
+                final File file=new File(inst.getDataFolder(),"known-namespaces.txt");
+                final List<String> all=new ArrayList<>(knownNamespaces);
+                Collections.sort(all);
+                Files.write(file.toPath(),all,StandardCharsets.UTF_8);
+            }catch(IOException e){
+                inst.getLogger().warning("Écriture de known-namespaces.txt impossible : "+e.getMessage());
+            }
+        });
+        //Premier démarrage : on apprend sans alerter
+        if(learningNamespaces)return;
+        final List<String> names=new ArrayList<>();
+        for(final String ns:fresh)names.add(displayName(ns));
+        inst.broadcastAdmins(inst.getPrefix()+inst.getRawMessage("alert-unknown-namespace")
+                .replace("%player%",p.getName()).replace("%mods%",String.join(", ",names)));
+    }
+
+    /** "Nom lisible (namespace)" pour un mod légitime connu, sinon le namespace tel quel. */
+    public static @NotNull String displayName(@NotNull String namespace){
+        final String name=ClientDetectorExtra.getInstance().getSettings().knownMods.get(namespace.toLowerCase());
+        return name==null?namespace:name+" ("+namespace+")";
+    }
+
+    /** Mods du joueur avec leur nom lisible quand il est connu. */
+    public static @NotNull List<String> getModsDisplay(@NotNull Player p){
+        final List<String> list=new ArrayList<>();
+        for(final String m:getMods(p))list.add(displayName(m));
+        return list;
     }
 
     /** Ajoute des mods détectés autrement (sonde par panneau) à la liste du joueur. */

@@ -25,7 +25,7 @@ public final class ModsCommand implements SubCommand{
             s.sendMessage(instance.getMessage("player-not-found"));
             return true;
         }
-        final List<String> mods=ModChannelListener.getMods(target);
+        final List<String> mods=ModChannelListener.getModsDisplay(target);
         if(mods.isEmpty())s.sendMessage(instance.getMessage("mods-empty").replace("%player%",target.getName()));
         else s.sendMessage(instance.getMessage("mods-result")
                 .replace("%player%",target.getName())

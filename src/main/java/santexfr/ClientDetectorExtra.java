@@ -93,7 +93,11 @@ public final class ClientDetectorExtra extends JavaPlugin{
         getServer().getPluginManager().registerEvents(new ClientMenu(),this);
         getServer().getMessenger().registerIncomingPluginChannel(this,"minecraft:brand",new BrandMessageListener());
         getServer().getPluginManager().registerEvents(new ModChannelListener(),this);
-        if(SignProbe.isSupported())getServer().getPluginManager().registerEvents(new SignProbe(),this);
+        if(SignProbe.isSupported()){
+            final SignProbe probe=new SignProbe();
+            getServer().getPluginManager().registerEvents(probe,this);
+            probe.registerAnticheatHooks(this);
+        }
         else getLogger().info("Sonde par panneau indisponible (Paper 1.21.4+ requis).");
 
         startHistory();

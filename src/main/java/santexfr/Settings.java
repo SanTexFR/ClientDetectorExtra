@@ -61,6 +61,17 @@ public final class Settings{
     /** mot-clé du brand -> espaces de noms dont au moins un doit être enregistré */
     public final LinkedHashMap<String,List<String>> requiredChannels;
     public final boolean signProbeEnabled;
+    public final int signProbeRecheckMinutes;
+    public final boolean signProbeDoubleCheck;
+    public final boolean probeOnAnticheatFlag;
+    public final List<String> anticheatEvents;
+    public final int anticheatCooldownMinutes;
+    public final boolean geyserCheck;
+    public final boolean blankBrandCheck;
+    public final List<String> hiderMods;
+    public final boolean alertUnknownNamespaces;
+    /** espace de noms -> nom lisible du mod (mods légitimes connus) */
+    public final Map<String,String> knownMods;
     public final int signProbeDelaySeconds;
     /** clé de traduction -> nom du mod affiché */
     public final LinkedHashMap<String,String> signProbeKeys;
@@ -145,6 +156,20 @@ public final class Settings{
             requiredChannels.put(line.substring(0,eq).trim().toLowerCase(),lowerList(Arrays.asList(line.substring(eq+1).split(","))));
         }
         signProbeEnabled=c.getBoolean("detection.sign-probe.enabled",false);
+        signProbeRecheckMinutes=Math.max(0,c.getInt("detection.sign-probe.recheck-minutes",0));
+        signProbeDoubleCheck=c.getBoolean("detection.sign-probe.double-check",true);
+        probeOnAnticheatFlag=c.getBoolean("detection.sign-probe.on-anticheat-flag.enabled",true);
+        anticheatEvents=List.copyOf(c.getStringList("detection.sign-probe.on-anticheat-flag.events"));
+        anticheatCooldownMinutes=Math.max(1,c.getInt("detection.sign-probe.on-anticheat-flag.cooldown-minutes",10));
+        geyserCheck=c.getBoolean("detection.fake-geyser-check",true);
+        blankBrandCheck=c.getBoolean("detection.blank-brand-check",true);
+        hiderMods=lowerList(c.getStringList("detection.hider-mods"));
+        alertUnknownNamespaces=c.getBoolean("detection.alert-unknown-namespaces",true);
+        knownMods=new HashMap<>();
+        for(final String line:c.getStringList("detection.known-mods")){
+            final int eq=line.indexOf('=');
+            if(eq>0)knownMods.put(line.substring(0,eq).trim().toLowerCase(),line.substring(eq+1).trim());
+        }
         signProbeDelaySeconds=Math.max(1,c.getInt("detection.sign-probe.delay-seconds",5));
         signProbeKeys=new LinkedHashMap<>();
         //Format "clé.de.traduction=Nom du mod" (liste, car les clés contiennent des points)

@@ -14,6 +14,7 @@ import santexfr.api.ClientDetectorAPI;
 import santexfr.events.PlayerClientChangeEvent;
 import santexfr.events.PlayerClientDetectEvent;
 import santexfr.internal.HistoryManager;
+import santexfr.internal.Verdicts;
 import santexfr.utils.BanHandler;
 import santexfr.utils.WebhookNotifier;
 
@@ -70,6 +71,7 @@ public class DetectorManager implements Listener{
                     Bukkit.getPluginManager().callEvent(new PlayerClientDetectEvent(p, brand, bedrock)));
 
             checkBrand(instance, p, brand);
+            checkBrandShape(instance, p, brand, bedrock);
             for (Map.Entry<Pattern, String> spoof : instance.getSettings().spoofBrands.entrySet()) {
                 if (spoof.getKey().matcher(brand.trim()).matches()) {
                     onSpoof(instance, p, brand + " (" + spoof.getValue() + ")");
@@ -140,6 +142,18 @@ public class DetectorManager implements Listener{
     /** Blacklist des mods, appelée par ModChannelListener une fois les mods détectés. */
     public static void checkMods(ClientDetectorExtra instance, Player p, List<String> mods) {
         final Settings st = instance.getSettings();
+
+        // Mods "masqueurs" : leur seul but est de cacher les autres mods (OpSec, ExploitPreventer...)
+        final List<String> hiders = new ArrayList<>();
+        for (String mod : mods) {
+            if (matchesAny(mod, st.hiderMods)) hiders.add(mod);
+        }
+        if (!hiders.isEmpty()) {
+            Verdicts.flag(p, Verdicts.Level.SUSPECT, "hider: " + String.join(", ", hiders));
+            instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-hider")
+                    .replace("%player%", p.getName()).replace("%mods%", String.join(", ", hiders)));
+        }
+
         if (!st.blacklistEnabled) return;
         if (p.hasPermission("clientdetector.bypass.blacklist")) return;
 
@@ -147,9 +161,27 @@ public class DetectorManager implements Listener{
         if (!found.isEmpty()) punish(instance, p, String.join(", ", found), "alert-blacklist-mod");
     }
 
+    /** Faux joueur Bedrock et brand vide ou bizarre (règles reprises d'AntiSpoof). */
+    private static void checkBrandShape(ClientDetectorExtra instance, Player p, String brand, boolean bedrock) {
+        final Settings st = instance.getSettings();
+        final String lower = brand.trim().toLowerCase();
+        if (st.geyserCheck && lower.contains("geyser") && !bedrock) {
+            onSpoof(instance, p, brand + " (Geyser non confirmé par Floodgate)");
+            return;
+        }
+        if (st.blankBrandCheck) {
+            if (lower.isEmpty()) {
+                onSpoof(instance, p, "(brand vide)");
+            } else if (lower.contains("vanilla") && !lower.equals("vanilla")) {
+                onSpoof(instance, p, brand + " (variante de vanilla)");
+            }
+        }
+    }
+
     /** Faux brand détecté (ex : "vanilla" avec des canaux de mods) : alerte, et sanction si activée. */
     public static void onSpoof(ClientDetectorExtra instance, Player p, String detail) {
         if (p.hasPermission("clientdetector.bypass.blacklist")) return;
+        Verdicts.flag(p, Verdicts.Level.SUSPECT, detail);
         if (instance.getSettings().blacklistEnabled && instance.getSettings().punishSpoof) {
             punish(instance, p, detail, "alert-spoof");
         } else {
@@ -161,6 +193,7 @@ public class DetectorManager implements Listener{
     /** Gère le mode observation et les sanctions graduées, puis exécute les actions. */
     private static void punish(ClientDetectorExtra instance, Player p, String detail, String alertKey) {
         final Settings st = instance.getSettings();
+        Verdicts.flag(p, Verdicts.Level.CHEAT, detail);
 
         if (st.observeOnly) {
             instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-observe")
@@ -293,6 +326,7 @@ public class DetectorManager implements Listener{
     public void onQuit(PlayerQuitEvent e){
         final Player p = e.getPlayer();
         final UUID uuid = p.getUniqueId();
+        Verdicts.clear(uuid);
         String brand = playerToBrand.remove(uuid);
 
         if (brand == null) return;

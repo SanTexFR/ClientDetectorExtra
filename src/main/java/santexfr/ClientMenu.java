@@ -19,6 +19,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import santexfr.api.ClientDetectorAPI;
 import santexfr.api.HistoryEntry;
+import santexfr.internal.ModChannelListener;
+import santexfr.internal.Verdicts;
 
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -131,7 +133,8 @@ public class ClientMenu implements Listener{
             final Player target=players.get(i);
             final List<String> lore=ClientDetectorExtra.getInstance().getMessageList("gui-player-lore").stream()
                     .map(line->line.replace("%uuid%",target.getUniqueId().toString())
-                            .replace("%is_bedrock%",ClientDetectorExtra.getInstance().yesNo(api.isBedrock(target))))
+                            .replace("%is_bedrock%",ClientDetectorExtra.getInstance().yesNo(api.isBedrock(target)))
+                            .replace("%verdict%",Verdicts.display(target)))
                     .toList();
             final ItemStack head=item(Material.PLAYER_HEAD,"§e"+target.getName(),lore);
             if(head.getItemMeta() instanceof SkullMeta meta){
@@ -163,7 +166,7 @@ public class ClientMenu implements Listener{
     public static void openModsMenu(@NotNull Player admin,@NotNull Player target){
         final Menu menu=new Menu(Type.MODS,0,null,target.getUniqueId());
         final Inventory inv=create(menu,54,msg("gui-mods-title").replace("%player%",target.getName()));
-        final List<String> mods=ClientDetectorExtra.getApi().getMods(target);
+        final List<String> mods=ModChannelListener.getModsDisplay(target);
         if(mods.isEmpty()){
             inv.setItem(22,item(Material.GRAY_DYE,msg("mods-empty").replace("%player%",target.getName())));
         }else{
