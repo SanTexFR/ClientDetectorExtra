@@ -11,7 +11,7 @@
 - **⚡ Extreme Performance:** Messages and config are cached, and history writes are batched, so joins stay lag-free even after a restart.
 - **🌌 Folia Compatibility:** Uses `foliascheduler` for thread-safe execution on multi-threaded servers.
 - **🎨 Full HEX & MiniMessage:** Hexadecimal colors, gradients, clickable links and hover text.
-- **🌍 Multi-Language:** English & French out of the box (`lang/en.yml`, `lang/fr.yml`), every message is customizable.
+- **🌍 Multi-Language:** English, French, Spanish, German and Portuguese out of the box, every message is customizable.
 - **📱 Geyser/Bedrock Support:** Detects Bedrock players (through the Floodgate API when installed).
 - **🧩 Mod Detection:** Lists a player's mods through the plugin channels registered by their client.
 - **📜 Client History (SQLite / MySQL):** Every join is saved. MySQL lets you share the history across your whole network.
@@ -19,9 +19,11 @@
 - **📊 Stats Over Time:** Most used clients over a period (`/cdetect stats 7d`).
 - **📤 CSV Export:** `/cdetect export history|stats [duration]` to analyze your data in a spreadsheet.
 - **🔄 Client Change Alerts:** Get alerted when a player switches client between two logins or during a session.
-- **📢 Notifications & Discord Embeds:** In-game, console and Discord alerts (colors, player avatar, fields). Each admin can toggle their own alerts.
+- **📢 Notifications & Discord Embeds:** In-game, console and Discord alerts. Choose which fields each embed shows (mods, UUID, client...) and mention a role on important alerts. Each admin can toggle their own alerts.
 - **⛔ Blacklist / Whitelist & Automated Actions:** Block forbidden clients **and mods**, or only allow specific clients, with custom actions (`KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`).
-- **🔨 LiteBans / AdvancedBan Integration:** `BAN` actions use your punishment plugin (with reason and duration), or Paper's temporary bans in vanilla.
+- **🔨 LiteBans / LibertyBans / AdvancedBan Integration:** `BAN` actions use your punishment plugin (with reason and duration), or Paper's temporary bans in vanilla.
+- **🆕 Unknown Client Alerts:** The staff is warned the first time a client never seen on the server shows up (often a new cheat client).
+- **🧪 Rule Tester:** `/cdetect test <brand> [mods...]` shows what your blacklist would do, without waiting for a player.
 - **🔁 Repeat Offenders:** A player kicked X times in Y minutes (rejoining in a loop) automatically gets a harsher punishment.
 - **📈 Graduated Punishments:** Warning, then kick, then ban: every strike is counted and has its own actions.
 - **👀 Observe Mode & Grace Delay:** Test your blacklist without punishing anyone, and give players a few seconds (on-screen title) before a kick or ban.
@@ -29,6 +31,7 @@
 - **🔌 PlaceholderAPI Support:** Ready-to-use placeholders for scoreboards, TAB, holograms...
 - **📋 Online Stats Dump:** Export statistics and connected players to `pastes.dev`.
 - **🖱️ Admin GUI:** Teleport to, kick, copy the UUID, or browse the mods and history of any player.
+- **🔄 Automatic Config Updates:** New options are added to your `config.yml` on update, your values are kept and a backup is saved.
 - **🐞 Debug Mode:** `debug: true` logs everything (received brand, channels, actions) to help you report bugs.
 - **🔔 Update Checker:** Checks every 6 hours and notifies admins with a clickable download link.
 
@@ -44,7 +47,7 @@
 | **Shaded Dependencies** | `foliascheduler`, `fastboard`, `bStats`, `HikariCP` |
 | **Optional Dependencies** | `PlaceholderAPI`, `Floodgate` |
 | **Storage** | SQLite (default) or MySQL (HikariCP pool, batched writes) |
-| **Ban Plugins** | LiteBans, AdvancedBan, vanilla (Paper temp bans) or custom command |
+| **Ban Plugins** | LiteBans, LibertyBans, AdvancedBan, vanilla (Paper temp bans) or custom command |
 
 ---
 
@@ -131,13 +134,15 @@ if (api.isHistoryEnabled()) {
 | `/cdetect lookup <player>` | Full profile of a player, even offline | `clientdetector.admin` |
 | `/cdetect list <client>` | Lists online players using a client (`bedrock` supported) | `clientdetector.admin` |
 | `/cdetect mods <player>` | Shows the detected mods of a player | `clientdetector.admin` |
+| `/cdetect strikes <player> [reset]` | Shows or clears the strikes of a player | `clientdetector.admin` |
+| `/cdetect test <brand> [mods...]` | Simulates a client against your blacklist, without punishing anyone | `clientdetector.admin` |
 | `/cdetect history <player>` | Shows the client history of a player | `clientdetector.admin` |
 | `/cdetect gui` | Opens the interactive clients menu | `clientdetector.admin` |
 | `/cdetect stats [duration]` | Client distribution, sorted. With a duration (`30m`, `24h`, `7d`, `2w`), uses the history | `clientdetector.admin` |
 | `/cdetect export <history\|stats> [duration]` | CSV export to `plugins/ClientDetectorExtra/exports/` | `clientdetector.admin` |
 | `/cdetect alerts` | Toggles your own alerts | `clientdetector.admin` |
 | `/cdetect dump` | Generates a `pastes.dev` report of the current stats | `clientdetector.admin` |
-| `/cdetect reload` | Reloads `config.yml` and the language files | `clientdetector.admin` |
+| `/cdetect reload` | Reloads the config, languages and reconnects the history database (no restart needed) | `clientdetector.admin` |
 
 ### Special permissions
 - `clientdetector.admin`: Default permission for all admin commands (configurable with `permission` in `config.yml`).
@@ -171,7 +176,7 @@ mvn clean package
 
 ## 📂 Configuration (`config.yml`)
 
-Messages are stored in `lang/en.yml` and `lang/fr.yml` (select one with `language`). They use the **MiniMessage** format: tags like `<gradient:#55ffff:#5555ff>`, HEX codes `<#FFFFFF>`, clickable links, etc.
+Messages are stored in `lang/` (`en`, `fr`, `es`, `de`, `pt`, select one with `language`). New options are added automatically to your `config.yml` when you update the plugin. They use the **MiniMessage** format: tags like `<gradient:#55ffff:#5555ff>`, HEX codes `<#FFFFFF>`, clickable links, etc.
 
 ```yaml
 check-for-update: true
@@ -181,7 +186,7 @@ permission: "clientdetector.admin"
 # Detailed console logs (received brand, channels, actions...). Enable it to report a bug.
 debug: false
 
-# Message language: fr or en (files in plugins/ClientDetectorExtra/lang/)
+# Message language: fr, en, es, de or pt (files in plugins/ClientDetectorExtra/lang/)
 # An old "messages:" section here is still supported and overrides the language file.
 language: en
 
@@ -202,6 +207,8 @@ history:
   max-entries-shown: 10
   # Deletes history older than X days on startup (0 = never)
   retention-days: 90
+  # Alerts the staff when a client never seen on this server shows up (often a new cheat client)
+  alert-unknown-client: true
 
 # Display names for clients (stats, GUI, API getBaseBrand).
 # If the player's brand contains the keyword (left), the name (right) is used. The first match wins.
@@ -237,6 +244,12 @@ webhooks:
     - "fabric"
   alert-client-change: true # Discord alert when a player changes client
   alert-blacklist: true # Discord alert when the blacklist is triggered (NOTIFY action)
+  alert-unknown-client: true # Discord alert for a never seen client
+  # Mention added to the chosen alerts, e.g. "<@&ROLE_ID>" or "@here" (empty = none)
+  mention: ""
+  mention-on:
+    - "blacklist"
+    - "unknown"
   embed:
     enabled: true # Embeds (colors, avatar, fields) instead of plain text
     avatar-url: "https://mc-heads.net/avatar/%player%/64" # Leave empty to hide the avatar
@@ -244,6 +257,15 @@ webhooks:
       join: "#55FFFF"
       change: "#FFAA00"
       blacklist: "#FF5555"
+      unknown: "#AA55FF"
+    # Fields shown in each embed type, in order.
+    # Available: player, uuid, client, bedrock, mods, mods-count
+    # + change: old, new | blacklist: reason, strike
+    fields:
+      join: ["player", "client", "bedrock", "mods"]
+      change: ["player", "old", "new"]
+      blacklist: ["player", "reason", "strike", "mods"]
+      unknown: ["player", "client", "mods"]
 
 blacklist:
   enabled: true
@@ -256,7 +278,7 @@ blacklist:
   kick-delay-seconds: 5
   # Command used by the BAN action
   ban:
-    # auto (LiteBans > AdvancedBan > vanilla), litebans, advancedban, vanilla or custom
+    # auto (LiteBans > LibertyBans > AdvancedBan > vanilla), litebans, libertybans, advancedban, vanilla or custom
     plugin: auto
     # Default duration (e.g. 7d, 12h). Empty = permanent. Vanilla /ban doesn't support durations.
     # An action can have its own duration: "BAN:7d:reason"

@@ -12,9 +12,11 @@
 - **🌌 Compatibilité Folia :** Utilise `foliascheduler` pour une exécution thread-safe sur les serveurs multithreadés.
 - **🎨 Full HEX & MiniMessage :** Support complet des couleurs Hexadécimales, des dégradés (gradients) et des styles modernes.
 - **📱 Support Geyser/Bedrock :** Détecte automatiquement si un joueur provient de l'édition Bedrock (via l'API Floodgate si elle est installée).
-- **📢 Notifications & Embeds Discord :** Alertes configurables en jeu, sur la console et sur Discord (embeds avec couleurs, avatar et champs). Chaque admin peut couper ses propres alertes.
+- **📢 Notifications & Embeds Discord :** Alertes en jeu, console et Discord. Tu choisis les champs de chaque embed (mods, UUID, client...) et tu peux mentionner un rôle sur les alertes importantes. Chaque admin peut couper ses propres alertes.
 - **⛔ Blacklist / Whitelist & Actions Automatiques :** Blocage de clients **et de mods** non autorisés, ou autorisation de certains clients uniquement, avec sanctions personnalisées (`KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`).
-- **🔨 Intégration LiteBans / AdvancedBan :** Les actions `BAN` passent par ton plugin de sanctions (avec raison et durée), ou par les bans temporaires de Paper en vanilla.
+- **🔨 Intégration LiteBans / LibertyBans / AdvancedBan :** Les actions `BAN` passent par ton plugin de sanctions (avec raison et durée), ou par les bans temporaires de Paper en vanilla.
+- **🆕 Alerte client inconnu :** Le staff est prévenu la première fois qu'un client jamais vu sur le serveur apparaît (souvent un nouveau client de triche).
+- **🧪 Testeur de règles :** `/cdetect test <brand> [mods...]` montre ce que ta blacklist ferait, sans attendre qu'un joueur se connecte.
 - **🔁 Récidive :** Un joueur kick X fois en Y minutes (qui se reconnecte en boucle) reçoit automatiquement une sanction plus lourde.
 - **📈 Sanctions graduées :** Avertissement, puis kick, puis ban : chaque infraction est comptée et a ses propres actions.
 - **👀 Mode observation & délai de grâce :** Teste ta blacklist sans sanctionner personne, et laisse quelques secondes au joueur (titre à l'écran) avant un kick ou un ban.
@@ -27,7 +29,8 @@
 - **🔄 Alerte de changement de client :** Prévient le staff (jeu, console, Discord) quand un joueur change de client entre deux connexions ou en pleine partie.
 - **🧩 Détection des mods :** Liste les mods d'un joueur grâce aux canaux enregistrés par son client.
 - **🔌 PlaceholderAPI :** Placeholders prêts à l'emploi pour tes scoreboards, TAB, etc.
-- **🌍 Multi-langue :** Messages en français et en anglais (`lang/fr.yml`, `lang/en.yml`), entièrement personnalisables.
+- **🌍 Multi-langue :** Français, anglais, espagnol, allemand et portugais (`lang/`), entièrement personnalisables.
+- **🔄 Mise à jour automatique de la config :** Les nouvelles options sont ajoutées à ton `config.yml` lors d'une mise à jour, tes valeurs sont conservées et une sauvegarde est créée.
 - **🐞 Mode debug :** `debug: true` affiche tout dans la console (brand reçu, canaux, actions) pour signaler un bug facilement.
 - **🔔 Mises à jour automatiques :** Vérification toutes les 6h et notification cliquable aux administrateurs.
 
@@ -43,7 +46,7 @@
 | **Dépendances Shaded** | `foliascheduler`, `fastboard`, `bStats`, `HikariCP` |
 | **Dépendances Optionnelles** | `PlaceholderAPI`, `Floodgate` |
 | **Stockage** | SQLite (par défaut) ou MySQL (pool HikariCP, écritures groupées) |
-| **Plugins de ban** | LiteBans, AdvancedBan, vanilla (bans temporaires Paper) ou commande personnalisée |
+| **Plugins de ban** | LiteBans, LibertyBans, AdvancedBan, vanilla (bans temporaires Paper) ou commande personnalisée |
 
 ---
 
@@ -136,12 +139,14 @@ if (api.isHistoryEnabled()) {
 | `/cdetect mods <joueur>` | Affiche les mods détectés d'un joueur | `clientdetector.admin` |
 | `/cdetect lookup <joueur>` | Fiche complète d'un joueur, même hors ligne | `clientdetector.admin` |
 | `/cdetect export <history\|stats> [durée]` | Exporte l'historique ou les stats en CSV (`plugins/ClientDetectorExtra/exports/`) | `clientdetector.admin` |
+| `/cdetect strikes <joueur> [reset]` | Affiche ou efface les infractions d'un joueur | `clientdetector.admin` |
+| `/cdetect test <brand> [mods...]` | Simule un client sur ta blacklist, sans sanctionner personne | `clientdetector.admin` |
 | `/cdetect history <joueur>` | Affiche l'historique des clients d'un joueur | `clientdetector.admin` |
 | `/cdetect gui` | Ouvre le menu interactif répertoriant les clients actifs | `clientdetector.admin` |
 | `/cdetect stats [durée]` | Répartition en % des clients, triée. Avec une durée (`30m`, `24h`, `7d`, `2w`), utilise l'historique | `clientdetector.admin` |
 | `/cdetect alerts` | Active/désactive tes propres alertes | `clientdetector.admin` |
 | `/cdetect dump` | Génère un rapport `pastes.dev` des statistiques actuelles | `clientdetector.admin` |
-| `/cdetect reload` | Recharge `config.yml` et les fichiers de langue | `clientdetector.admin` |
+| `/cdetect reload` | Recharge la config, les langues et reconnecte la base de l'historique (sans redémarrage) | `clientdetector.admin` |
 
 ### Permissions spéciales :
 - `clientdetector.admin` : Donnée par défaut pour toutes les commandes d'administration.
@@ -188,7 +193,7 @@ permission: "clientdetector.admin"
 # Logs détaillés dans la console (brand reçu, canaux, actions...). À activer pour signaler un bug.
 debug: false
 
-# Langue des messages : fr ou en (fichiers dans plugins/ClientDetectorExtra/lang/)
+# Langue des messages : fr, en, es, de ou pt (fichiers dans plugins/ClientDetectorExtra/lang/)
 # Une ancienne section "messages:" ici reste prise en compte et surcharge le fichier de langue.
 language: fr
 
@@ -209,6 +214,8 @@ history:
   max-entries-shown: 10
   # Supprime au démarrage l'historique plus vieux que X jours (0 = jamais)
   retention-days: 90
+  # Prévient le staff quand un client jamais vu sur le serveur apparaît (souvent un nouveau client de triche)
+  alert-unknown-client: true
 
 # Noms affichés pour les clients (stats, GUI, API getBaseBrand).
 # Si le brand du joueur contient le mot-clé (à gauche), le nom à droite est utilisé. Le premier qui correspond gagne.
@@ -244,6 +251,12 @@ webhooks:
     - "fabric"
   alert-client-change: true # Alerte Discord quand un joueur change de client
   alert-blacklist: true # Alerte Discord quand la blacklist se déclenche (action NOTIFY)
+  alert-unknown-client: true # Alerte Discord pour un client jamais vu
+  # Mention ajoutée aux alertes choisies, ex : "<@&ID_DU_ROLE>" ou "@here" (vide = aucune)
+  mention: ""
+  mention-on:
+    - "blacklist"
+    - "unknown"
   embed:
     enabled: true # Messages en embed (couleurs, avatar, champs) au lieu de texte brut
     avatar-url: "https://mc-heads.net/avatar/%player%/64" # Laisse vide pour ne pas afficher d'avatar
@@ -251,6 +264,15 @@ webhooks:
       join: "#55FFFF"
       change: "#FFAA00"
       blacklist: "#FF5555"
+      unknown: "#AA55FF"
+    # Champs affichés dans chaque type d'embed, dans l'ordre.
+    # Disponibles : player, uuid, client, bedrock, mods, mods-count
+    # + change : old, new | blacklist : reason, strike
+    fields:
+      join: ["player", "client", "bedrock", "mods"]
+      change: ["player", "old", "new"]
+      blacklist: ["player", "reason", "strike", "mods"]
+      unknown: ["player", "client", "mods"]
 
 blacklist:
   enabled: true
@@ -263,7 +285,7 @@ blacklist:
   kick-delay-seconds: 5
   # Commande utilisée par l'action BAN
   ban:
-    # auto (LiteBans > AdvancedBan > vanilla), litebans, advancedban, vanilla ou custom
+    # auto (LiteBans > LibertyBans > AdvancedBan > vanilla), litebans, libertybans, advancedban, vanilla ou custom
     plugin: auto
     # Durée par défaut (ex : 7d, 12h). Vide = permanent. Le /ban vanilla ne gère pas la durée.
     # Une action peut avoir sa propre durée : "BAN:7d:raison"
