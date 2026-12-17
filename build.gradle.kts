@@ -24,3 +24,18 @@ subprojects {
         options.release.set(21)
     }
 }
+
+// Librairies utilisées par le code commun : même relocalisation sur toutes les plateformes, pour que les classes
+// communes du jar universel (une seule copie) pointent vers les mêmes noms partout
+val sharedRelocations = mapOf(
+    "com.zaxxer.hikari" to "santexfr.libs.hikari",
+    "org.yaml.snakeyaml" to "santexfr.libs.snakeyaml",
+)
+subprojects {
+    plugins.withId("com.gradleup.shadow") {
+        tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
+            sharedRelocations.forEach { (from, to) -> relocate(from, to) }
+        }
+    }
+}
+

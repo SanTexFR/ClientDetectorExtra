@@ -23,6 +23,11 @@ dependencies {
     shade(project(":common"))
     implementation("org.yaml:snakeyaml:2.3")
     shade("org.yaml:snakeyaml:2.3")
+    // Historique MySQL (Fabric ne fournit pas de driver)
+    implementation("com.zaxxer:HikariCP:6.3.1") { exclude(group = "org.slf4j") }
+    shade("com.zaxxer:HikariCP:6.3.1") { exclude(group = "org.slf4j") }
+    implementation("com.mysql:mysql-connector-j:9.1.0") { exclude(group = "com.google.protobuf") }
+    shade("com.mysql:mysql-connector-j:9.1.0") { exclude(group = "com.google.protobuf") }
     implementation("net.kyori:adventure-text-minimessage:4.24.0")
     shade("net.kyori:adventure-text-minimessage:4.24.0")
     implementation("net.kyori:adventure-text-serializer-legacy:4.24.0")
@@ -49,7 +54,6 @@ tasks.shadowJar {
     archiveClassifier.set("")
     configurations = listOf(shade)
     from(tasks.jar.map { zipTree(it.archiveFile) })
-    relocate("org.yaml.snakeyaml", "santexfr.libs.snakeyaml")
     relocate("net.kyori", "santexfr.libs.kyori")
     exclude("META-INF/maven/**")
 }

@@ -7,12 +7,16 @@ dependencies {
     compileOnly("com.velocitypowered:velocity-api:3.4.0-SNAPSHOT")
     annotationProcessor("com.velocitypowered:velocity-api:3.4.0-SNAPSHOT")
     implementation("org.yaml:snakeyaml:2.3")
+    // Historique MySQL (Velocity/Fabric ne fournissent pas de driver)
+    implementation("com.zaxxer:HikariCP:6.3.1") { exclude(group = "org.slf4j") }
+    implementation("com.mysql:mysql-connector-j:9.1.0") { exclude(group = "com.google.protobuf") }
+    implementation("org.bstats:bstats-velocity:3.2.1")
 }
 
 tasks.shadowJar {
     archiveBaseName.set("ClientDetectorExtra-Velocity")
     archiveClassifier.set("")
-    relocate("org.yaml.snakeyaml", "santexfr.libs.snakeyaml")
+    relocate("org.bstats", "santexfr.libs.metrics.velocity")
 }
 
 tasks.jar {

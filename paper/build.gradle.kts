@@ -29,7 +29,6 @@ tasks.shadowJar {
     relocate("com.cjcrafter.foliascheduler", "santexfr.libs.foliascheduler")
     relocate("fr.mrmicky.fastboard", "santexfr.libs.fastboard")
     relocate("org.bstats", "santexfr.libs.metrics")
-    relocate("com.zaxxer.hikari", "santexfr.libs.hikari")
 }
 
 tasks.jar {
