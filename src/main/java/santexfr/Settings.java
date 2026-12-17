@@ -48,7 +48,14 @@ public final class Settings{
     /** Numéro d'infraction -> actions, trié. La dernière étape s'applique aux infractions suivantes. */
     public final TreeMap<Integer,List<String>> graduatedSteps;
 
+    public final boolean alertUnknownClient;
+
     //WEBHOOKS
+    public final boolean webhookAlertUnknown;
+    public final String webhookMention;
+    public final Set<String> webhookMentionOn;
+    /** type d'alerte -> champs affichés dans l'embed */
+    public final Map<String,List<String>> embedFields;
     public final boolean webhookAlertBlacklist;
     public final String embedAvatarUrl;
 
@@ -96,6 +103,15 @@ public final class Settings{
             }
         }
 
+        alertUnknownClient=c.getBoolean("history.alert-unknown-client",true);
+        webhookAlertUnknown=c.getBoolean("webhooks.alert-unknown-client",true);
+        webhookMention=c.getString("webhooks.mention","");
+        webhookMentionOn=lowerSet(c.getStringList("webhooks.mention-on"));
+        embedFields=new HashMap<>();
+        for(final String type:List.of("join","change","blacklist","unknown")){
+            final List<String> f=lowerList(c.getStringList("webhooks.embed.fields."+type));
+            if(!f.isEmpty())embedFields.put(type,f);
+        }
         webhookAlertBlacklist=c.getBoolean("webhooks.alert-blacklist",true);
         embedAvatarUrl=c.getString("webhooks.embed.avatar-url","https://mc-heads.net/avatar/%player%/64");
 

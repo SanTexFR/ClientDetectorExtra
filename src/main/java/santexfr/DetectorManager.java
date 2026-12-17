@@ -15,7 +15,7 @@ import santexfr.events.PlayerClientChangeEvent;
 import santexfr.events.PlayerClientDetectEvent;
 import santexfr.internal.HistoryManager;
 import santexfr.utils.BanHandler;
-import santexfr.utils.DiscordWebhook;
+import santexfr.utils.WebhookNotifier;
 
 import java.time.Duration;
 import java.util.*;
@@ -77,10 +77,16 @@ public class DetectorManager implements Listener{
                         .replace("%is_bedrock%", instance.yesNo(bedrock));
                 instance.broadcastAdmins(instance.getPrefix() + message);
 
-                handleJoinWebhook(instance, pName, brand, bedrock);
+                handleJoinWebhook(instance, p, brand, bedrock);
 
                 final HistoryManager history = instance.getHistoryManager();
                 if (history != null) {
+                    final String base = api.getBaseBrand(brand);
+                    if (history.isNewClient(base) && instance.getSettings().alertUnknownClient) {
+                        instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-unknown-client")
+                                .replace("%player%", pName).replace("%brand%", brand));
+                        if (instance.getSettings().webhookAlertUnknown) WebhookNotifier.notify("unknown", p, Map.of("client", brand));
+                    }
                     final String previous = history.record(p.getUniqueId(), pName, brand, bedrock);
                     if (previous != null && !previous.equals(brand)) {
                         onClientChange(instance, p, previous, brand, false);
@@ -104,18 +110,7 @@ public class DetectorManager implements Listener{
         instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage(inGame ? "alert-ingame-change" : "alert-login-change")
                 .replace("%player%", name).replace("%old%", oldBrand).replace("%new%", newBrand));
 
-        if (!instance.isWebhookEnabled() || !instance.isWebhookAlertChange()) return;
-        if (instance.isWebhookEmbed()) {
-            final Map<String, String> fields = new LinkedHashMap<>();
-            fields.put(instance.getRawMessage("webhook-field-player"), name);
-            fields.put(instance.getRawMessage("webhook-field-old"), oldBrand);
-            fields.put(instance.getRawMessage("webhook-field-new"), newBrand);
-            DiscordWebhook.sendEmbed(instance.getWebhookUrl(), instance.getRawMessage("webhook-embed-change-title").replace("%player%", name),
-                    instance.getEmbedColor("change", 0xFFAA00), name, fields);
-        } else {
-            DiscordWebhook.send(instance.getWebhookUrl(), instance.getRawMessage("webhook-change")
-                    .replace("%player%", name).replace("%old%", oldBrand).replace("%new%", newBrand));
-        }
+        if (instance.isWebhookAlertChange()) WebhookNotifier.notify("change", p, Map.of("old", oldBrand, "new", newBrand));
     }
 
     private static boolean matchesAny(@NotNull String value, @NotNull List<String> keywords) {
@@ -132,11 +127,7 @@ public class DetectorManager implements Listener{
         if (!st.blacklistEnabled) return;
         if (p.hasPermission("clientdetector.bypass.blacklist")) return;
 
-        final boolean restricted = st.whitelistMode
-                ? !matchesAny(brand, st.allowedBrands)
-                : matchesAny(brand, st.restrictedBrands);
-
-        if (restricted) punish(instance, p, brand, st.whitelistMode ? "alert-whitelist" : "alert-blacklist");
+        if (isBrandRestricted(st, brand)) punish(instance, p, brand, st.whitelistMode ? "alert-whitelist" : "alert-blacklist");
     }
 
     /** Blacklist des mods, appelée par ModChannelListener une fois les mods détectés. */
@@ -145,10 +136,7 @@ public class DetectorManager implements Listener{
         if (!st.blacklistEnabled) return;
         if (p.hasPermission("clientdetector.bypass.blacklist")) return;
 
-        final List<String> found = new ArrayList<>();
-        for (String mod : mods) {
-            if (matchesAny(mod, st.restrictedMods)) found.add(mod);
-        }
+        final List<String> found = forbiddenMods(st, mods);
         if (!found.isEmpty()) punish(instance, p, String.join(", ", found), "alert-blacklist-mod");
     }
 
@@ -233,19 +221,8 @@ public class DetectorManager implements Listener{
                     String alert = instance.getRawMessage(alertKey).replace("%player%", p.getName()).replace("%brand%", detail);
                     if (strike > 0) alert += instance.getRawMessage("alert-strike").replace("%strike%", String.valueOf(strike));
                     instance.broadcastAdmins(instance.getPrefix() + alert);
-                    if (instance.isWebhookEnabled() && instance.getSettings().webhookAlertBlacklist) {
-                        if (instance.isWebhookEmbed()) {
-                            final Map<String, String> fields = new LinkedHashMap<>();
-                            fields.put(instance.getRawMessage("webhook-field-player"), p.getName());
-                            fields.put(instance.getRawMessage("webhook-field-client"), detail);
-                            if (strike > 0) fields.put(instance.getRawMessage("webhook-field-strike"), String.valueOf(strike));
-                            DiscordWebhook.sendEmbed(instance.getWebhookUrl(), instance.getRawMessage("webhook-embed-blacklist-title").replace("%player%", p.getName()),
-                                    instance.getEmbedColor("blacklist", 0xFF5555), p.getName(), fields);
-                        } else {
-                            DiscordWebhook.send(instance.getWebhookUrl(), instance.getRawMessage("webhook-blacklist")
-                                    .replace("%player%", p.getName()).replace("%brand%", detail));
-                        }
-                    }
+                    if (instance.getSettings().webhookAlertBlacklist)
+                        WebhookNotifier.notify("blacklist", p, Map.of("reason", detail, "strike", String.valueOf(strike)));
                 }
                 default -> instance.getLogger().warning("Action inconnue dans la blacklist : " + action);
             }
@@ -266,7 +243,7 @@ public class DetectorManager implements Listener{
         ClientDetectorExtra.getServerImplementation().entity(p).run(() -> p.showTitle(title));
     }
 
-    private void handleJoinWebhook(ClientDetectorExtra instance, String name, String brand, boolean bedrock) {
+    private void handleJoinWebhook(ClientDetectorExtra instance, Player p, String brand, boolean bedrock) {
         if (!instance.isWebhookEnabled()) return;
 
         final boolean shouldSend = (instance.isWebhookAlertBedrock() && bedrock)
@@ -274,19 +251,24 @@ public class DetectorManager implements Listener{
                 || matchesAny(brand, instance.getWebhookAlertBrands());
         if (!shouldSend) return;
 
-        if (instance.isWebhookEmbed()) {
-            final Map<String, String> fields = new LinkedHashMap<>();
-            fields.put(instance.getRawMessage("webhook-field-player"), name);
-            fields.put(instance.getRawMessage("webhook-field-client"), brand);
-            fields.put(instance.getRawMessage("webhook-field-bedrock"), instance.yesNo(bedrock).replaceAll("§.", ""));
-            DiscordWebhook.sendEmbed(instance.getWebhookUrl(), instance.getRawMessage("webhook-embed-join-title").replace("%player%", name),
-                    instance.getEmbedColor("join", 0x55FFFF), name, fields);
-        } else {
-            DiscordWebhook.send(instance.getWebhookUrl(), instance.getRawMessage("webhook-message")
-                    .replace("%player%", name)
-                    .replace("%brand%", brand)
-                    .replace("%is_bedrock%", instance.yesNo(bedrock).replaceAll("§.", "")));
+        // Envoyé ~3 s après la connexion, une fois les mods du joueur connus
+        ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(() -> {
+            if (p.isOnline()) WebhookNotifier.notify("join", p, Map.of("client", brand));
+        }, 60L);
+    }
+
+    /** Vrai si la blacklist/whitelist des clients sanctionne ce brand (sans tenir compte du bypass). */
+    public static boolean isBrandRestricted(@NotNull Settings st, @NotNull String brand) {
+        return st.whitelistMode ? !matchesAny(brand, st.allowedBrands) : matchesAny(brand, st.restrictedBrands);
+    }
+
+    /** Mods de la liste qui sont interdits. */
+    public static @NotNull List<String> forbiddenMods(@NotNull Settings st, @NotNull List<String> mods) {
+        final List<String> found = new ArrayList<>();
+        for (String mod : mods) {
+            if (matchesAny(mod, st.restrictedMods)) found.add(mod);
         }
+        return found;
     }
 
     @EventHandler

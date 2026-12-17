@@ -22,7 +22,14 @@ public class DiscordWebhook{
      * @param avatarPlayer pseudo du joueur pour la miniature, ou null
      */
     public static void sendEmbed(String urlString,@NotNull String title,int color,@Nullable String avatarPlayer,@NotNull Map<String,String> fields){
-        final StringBuilder json=new StringBuilder("{\"embeds\":[{\"title\":\"").append(escape(title)).append("\",\"color\":").append(color);
+        sendEmbed(urlString,"",title,color,avatarPlayer,fields);
+    }
+
+    /** Embed précédé d'un texte (ex : mention d'un rôle "<@&id>" ou "@here"), vide pour aucun. */
+    public static void sendEmbed(String urlString,@NotNull String content,@NotNull String title,int color,@Nullable String avatarPlayer,@NotNull Map<String,String> fields){
+        final StringBuilder json=new StringBuilder("{");
+        if(!content.isEmpty())json.append("\"content\":\"").append(escape(content)).append("\",");
+        json.append("\"embeds\":[{\"title\":\"").append(escape(title)).append("\",\"color\":").append(color);
         if(avatarPlayer!=null){
             final String avatarUrl=ClientDetectorExtra.getInstance().getSettings().embedAvatarUrl;
             if(!avatarUrl.isEmpty())json.append(",\"thumbnail\":{\"url\":\"").append(escape(avatarUrl.replace("%player%",avatarPlayer))).append("\"}");
