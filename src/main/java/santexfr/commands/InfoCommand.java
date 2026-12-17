@@ -5,6 +5,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
+import santexfr.internal.Verdicts;
 
 import java.util.*;
 
@@ -28,6 +29,9 @@ public final class InfoCommand implements SubCommand{
                 .replace("%target%",target.getName())
                 .replace("%brand%",ClientDetectorExtra.getApi().getClientBrand(target))
                 .replace("%is_bedrock%",instance.yesNo(ClientDetectorExtra.getApi().isBedrock(target))));
+        final List<String> reasons=Verdicts.reasons(target);
+        s.sendMessage(instance.getRawMessage("verdict-line").replace("%verdict%",Verdicts.display(target))
+                .replace("%reasons%",reasons.isEmpty()?"-":String.join(", ",reasons)));
         return true;
     }
 }

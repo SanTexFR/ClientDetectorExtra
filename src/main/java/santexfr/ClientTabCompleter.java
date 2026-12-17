@@ -17,11 +17,11 @@ public class ClientTabCompleter implements TabCompleter{
     @Override
     public@Nullable List<@NotNull String>onTabComplete(@NotNull CommandSender s,@NotNull Command c,@NotNull String l,@NotNull String[]args){
         if(!s.hasPermission(ClientDetectorExtra.getInstance().getAdminPermission()))return Collections.emptyList();
-        if(args.length==1)return filter(Arrays.asList("info","lookup","list","mods","history","export","strikes","test","gui","stats","alerts","dump","reload"),args[0]);
+        if(args.length==1)return filter(Arrays.asList("info","lookup","list","mods","history","export","strikes","test","probe","gui","stats","alerts","dump","reload"),args[0]);
         if(args.length==2){
             final String sub=args[0].toLowerCase();
             switch (sub) {
-                case "info", "check", "mods", "history", "lookup", "strikes" -> {
+                case "info", "check", "mods", "history", "lookup", "strikes", "probe" -> {
                     return null;
                 }
                 case "export" -> {

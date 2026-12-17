@@ -1,24 +1,31 @@
 package santexfr.internal;
 
+import com.cjcrafter.foliascheduler.TaskImplementation;
 import io.papermc.paper.event.packet.UncheckedSignChangeEvent;
 import io.papermc.paper.math.Position;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Sign;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.sign.Side;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
 import santexfr.Settings;
 
+import java.lang.reflect.Method;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -26,18 +33,49 @@ import java.util.concurrent.ConcurrentHashMap;
  * Sonde par panneau (expérimental) : le serveur envoie un panneau invisible contenant des clés de traduction
  * de mods, ouvre puis ferme aussitôt l'éditeur. Un client vanilla renvoie la clé telle quelle, un client
  * qui a le mod renvoie le texte traduit (ou la touche associée) : le mod est alors détecté.
- * Ne fonctionne que pour les mods qui ont un fichier de langue, et certains clients bloquent la technique.
- * Nécessite Paper 1.21.4+ (UncheckedSignChangeEvent) : n'est enregistré que si l'API existe.
+ * <p>
+ * Chaque panneau contient une clé de contrôle vanilla (key.jump) : si elle n'est pas traduite, le client
+ * bloque la technique et le joueur est marqué PROTÉGÉ au lieu de CLEAN. Une seconde vérification est faite
+ * avant de conclure. Nécessite Paper 1.21.4+ (UncheckedSignChangeEvent) : n'est enregistré que si l'API existe.
  */
 public final class SignProbe implements Listener{
-    private static final int KEYS_PER_SIGN=3;
+    private static final int KEYS_PER_SIGN=2;
+    private static final String CANARY="key.jump";
+    private static final String KEYBIND_PREFIX="keybind:";
     private static final PlainTextComponentSerializer PLAIN=PlainTextComponentSerializer.plainText();
 
-    /** Sonde en cours pour un joueur : position, nonce et clés envoyées (ligne -> clé). */
+    private static SignProbe instance;
+
+    /** Panneau en attente de réponse. */
     private record Pending(@NotNull Location location,@NotNull String nonce,@NotNull List<String> keys){}
 
+    /** Une sonde complète (plusieurs panneaux) pour un joueur. */
+    private static final class Run{
+        final Deque<List<String>> queue=new ArrayDeque<>();
+        final Set<String> detected=new LinkedHashSet<>();
+        final @Nullable UUID requester;
+        final boolean secondPass;
+        boolean protectedClient;
+
+        Run(@Nullable UUID requester,boolean secondPass){
+            this.requester=requester;
+            this.secondPass=secondPass;
+        }
+    }
+
     private final Map<UUID,Pending> pending=new ConcurrentHashMap<>();
-    private final Map<UUID,Deque<List<String>>> queues=new ConcurrentHashMap<>();
+    private final Map<UUID,Run> runs=new ConcurrentHashMap<>();
+    private final Map<UUID,Long> lastProbe=new ConcurrentHashMap<>();
+    private final Map<UUID,TaskImplementation<?>> recheckTasks=new ConcurrentHashMap<>();
+
+    public SignProbe(){
+        instance=this;
+    }
+
+    /** Instance active, ou null si le serveur ne supporte pas la sonde. */
+    public static @Nullable SignProbe get(){
+        return instance;
+    }
 
     /** true si le serveur fournit l'API nécessaire. */
     public static boolean isSupported(){
@@ -54,33 +92,53 @@ public final class SignProbe implements Listener{
     public void onJoin(PlayerJoinEvent e){
         final Settings st=ClientDetectorExtra.getInstance().getSettings();
         if(!st.signProbeEnabled||st.signProbeKeys.isEmpty())return;
-        if(e.getPlayer().hasPermission("clientdetector.bypass.probe"))return;
         final Player p=e.getPlayer();
-        ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->start(p),Math.max(20L,st.signProbeDelaySeconds*20L));
+        if(p.hasPermission("clientdetector.bypass.probe"))return;
+        ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->start(p,null,false),Math.max(20L,st.signProbeDelaySeconds*20L));
+
+        //Re-vérification régulière : certains joueurs injectent leur cheat après la connexion
+        if(st.signProbeRecheckMinutes>0){
+            final long period=st.signProbeRecheckMinutes*1200L;
+            recheckTasks.put(p.getUniqueId(),ClientDetectorExtra.getServerImplementation().entity(p).runAtFixedRate(()->{
+                if(p.isOnline()&&ClientDetectorExtra.getInstance().getSettings().signProbeEnabled)start(p,null,false);
+            },period,period));
+        }
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e){
-        pending.remove(e.getPlayer().getUniqueId());
-        queues.remove(e.getPlayer().getUniqueId());
+        final UUID id=e.getPlayer().getUniqueId();
+        pending.remove(id);
+        runs.remove(id);
+        lastProbe.remove(id);
+        final TaskImplementation<?> task=recheckTasks.remove(id);
+        if(task!=null)task.cancel();
     }
 
-    /** Lance la sonde (toutes les clés configurées, par paquets de 3). */
-    public void start(@NotNull Player p){
+    /**
+     * Lance une sonde complète.
+     * @param requester joueur ou console à qui envoyer le résultat (null = alertes habituelles uniquement)
+     */
+    public void start(@NotNull Player p,@Nullable CommandSender requester,boolean secondPass){
+        if(!p.isOnline()||runs.containsKey(p.getUniqueId()))return;
         final List<String> keys=new ArrayList<>(ClientDetectorExtra.getInstance().getSettings().signProbeKeys.keySet());
-        final Deque<List<String>> queue=new ArrayDeque<>();
-        for(int i=0;i<keys.size();i+=KEYS_PER_SIGN)queue.add(keys.subList(i,Math.min(i+KEYS_PER_SIGN,keys.size())));
-        queues.put(p.getUniqueId(),queue);
+        if(keys.isEmpty())return;
+        final UUID requesterId=requester instanceof Player rp?rp.getUniqueId():(requester==null?null:new UUID(0,0));
+        final Run run=new Run(requesterId,secondPass);
+        for(int i=0;i<keys.size();i+=KEYS_PER_SIGN)run.queue.add(keys.subList(i,Math.min(i+KEYS_PER_SIGN,keys.size())));
+        runs.put(p.getUniqueId(),run);
+        lastProbe.put(p.getUniqueId(),System.currentTimeMillis());
         next(p);
     }
 
     private void next(@NotNull Player p){
-        final Deque<List<String>> queue=queues.get(p.getUniqueId());
-        if(queue==null||queue.isEmpty()||!p.isOnline()){
-            queues.remove(p.getUniqueId());
+        final Run run=runs.get(p.getUniqueId());
+        if(run==null)return;
+        if(run.queue.isEmpty()||!p.isOnline()){
+            finish(p,run);
             return;
         }
-        final List<String> keys=queue.poll();
+        final List<String> keys=run.queue.poll();
         final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
 
         //Panneau invisible quelques blocs sous le joueur (dans les limites du monde)
@@ -90,7 +148,8 @@ public final class SignProbe implements Listener{
         final String nonce=Integer.toHexString(new Random().nextInt(0x7fffffff));
         final BlockData data=Material.OAK_SIGN.createBlockData();
         final Sign sign=(Sign)data.createBlockState();
-        for(int i=0;i<keys.size();i++)sign.getSide(Side.FRONT).line(i,Component.translatable(keys.get(i)));
+        sign.getSide(Side.FRONT).line(0,Component.translatable(CANARY));
+        for(int i=0;i<keys.size();i++)sign.getSide(Side.FRONT).line(i+1,component(keys.get(i)));
         sign.getSide(Side.FRONT).line(3,Component.text(nonce));
 
         pending.put(p.getUniqueId(),new Pending(loc,nonce,keys));
@@ -103,16 +162,25 @@ public final class SignProbe implements Listener{
         ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->{
             if(p.isOnline())p.closeInventory();
         },1L);
-        //Pas de réponse (client protégé) : on restaure le bloc et on passe à la suite
+        //Pas de réponse : client qui bloque la technique
         ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->{
             final Pending still=pending.get(p.getUniqueId());
             if(still!=null&&still.nonce().equals(nonce)){
                 pending.remove(p.getUniqueId());
                 restore(p,loc);
-                inst.debug("Sonde panneau : pas de réponse de "+p.getName()+" (client protégé ?)");
+                run.protectedClient=true;
+                inst.debug("Sonde panneau : pas de réponse de "+p.getName());
                 next(p);
             }
         },100L);
+    }
+
+    private static @NotNull Component component(@NotNull String key){
+        return key.startsWith(KEYBIND_PREFIX)?Component.keybind(key.substring(KEYBIND_PREFIX.length())):Component.translatable(key);
+    }
+
+    private static @NotNull String rawKey(@NotNull String key){
+        return key.startsWith(KEYBIND_PREFIX)?key.substring(KEYBIND_PREFIX.length()):key;
     }
 
     @EventHandler
@@ -129,31 +197,122 @@ public final class SignProbe implements Listener{
         pending.remove(p.getUniqueId());
 
         final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
-        final List<String> detected=new ArrayList<>();
-        for(int i=0;i<probe.keys().size();i++){
-            final String key=probe.keys().get(i);
-            final String reply=PLAIN.serialize(lines.get(i)).trim();
-            //Vanilla renvoie la clé brute (ou rien) ; un texte différent = le client connaît cette clé
-            if(!reply.isEmpty()&&!reply.equals(key)){
-                detected.add(inst.getSettings().signProbeKeys.get(key));
-                inst.debug("Sonde panneau : "+p.getName()+" a répondu \""+reply+"\" pour "+key);
+        final Run run=runs.get(p.getUniqueId());
+        if(run==null)return;
+
+        //Clé de contrôle non traduite : le client renvoie tout tel quel, la sonde ne peut rien conclure
+        final String canary=PLAIN.serialize(lines.get(0)).trim();
+        if(canary.isEmpty()||canary.equals(CANARY)){
+            run.protectedClient=true;
+            inst.debug("Sonde panneau : "+p.getName()+" n'a pas traduit la clé de contrôle (client protégé)");
+        }else{
+            for(int i=0;i<probe.keys().size();i++){
+                final String key=probe.keys().get(i);
+                final String reply=PLAIN.serialize(lines.get(i+1)).trim();
+                //Vanilla renvoie la clé brute (ou rien) ; un texte différent = le client connaît cette clé
+                if(!reply.isEmpty()&&!reply.equals(rawKey(key))){
+                    run.detected.add(inst.getSettings().signProbeKeys.get(key));
+                    inst.debug("Sonde panneau : "+p.getName()+" a répondu \""+reply+"\" pour "+key);
+                }
             }
         }
 
         ClientDetectorExtra.getServerImplementation().entity(p).run(()->{
             restore(p,probe.location());
-            if(!detected.isEmpty()){
-                final List<String> unique=new ArrayList<>(new LinkedHashSet<>(detected));
-                ModChannelListener.addDetected(p,unique);
-                inst.broadcastAdmins(inst.getPrefix()+inst.getRawMessage("alert-sign-probe")
-                        .replace("%player%",p.getName()).replace("%mods%",String.join(", ",unique)));
-                DetectorManager.checkMods(inst,p,unique);
-            }
             next(p);
         });
     }
 
+    /** Fin de la sonde : verdict, alertes, et seconde vérification si le client semble protégé. */
+    private void finish(@NotNull Player p,@NotNull Run run){
+        runs.remove(p.getUniqueId());
+        final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
+        final CommandSender requester=requester(run);
+        if(!p.isOnline())return;
+
+        if(!run.detected.isEmpty()){
+            final List<String> mods=new ArrayList<>(run.detected);
+            ModChannelListener.addDetected(p,mods);
+            inst.broadcastAdmins(inst.getPrefix()+inst.getRawMessage("alert-sign-probe")
+                    .replace("%player%",p.getName()).replace("%mods%",String.join(", ",mods)));
+            DetectorManager.checkMods(inst,p,mods);
+            if(requester!=null)requester.sendMessage(inst.getMessage("probe-result-detected")
+                    .replace("%player%",p.getName()).replace("%mods%",String.join(", ",mods)));
+            return;
+        }
+
+        if(run.protectedClient){
+            if(!run.secondPass&&inst.getSettings().signProbeDoubleCheck){
+                inst.debug("Sonde panneau : seconde vérification pour "+p.getName());
+                ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->start(p,requester,true),40L);
+                return;
+            }
+            Verdicts.flag(p,Verdicts.Level.PROTECTED,"sign probe blocked");
+            inst.broadcastAdmins(inst.getPrefix()+inst.getRawMessage("alert-probe-protected").replace("%player%",p.getName()));
+            if(requester!=null)requester.sendMessage(inst.getMessage("probe-result-protected").replace("%player%",p.getName()));
+            return;
+        }
+
+        if(requester!=null)requester.sendMessage(inst.getMessage("probe-result-clean").replace("%player%",p.getName()));
+    }
+
+    private static @Nullable CommandSender requester(@NotNull Run run){
+        if(run.requester==null)return null;
+        if(run.requester.getMostSignificantBits()==0&&run.requester.getLeastSignificantBits()==0)return Bukkit.getConsoleSender();
+        return Bukkit.getPlayer(run.requester);
+    }
+
     private static void restore(@NotNull Player p,@NotNull Location loc){
         if(p.isOnline()&&p.getWorld().equals(loc.getWorld()))p.sendBlockChange(loc,loc.getBlock().getBlockData());
+    }
+
+    /**
+     * Lance une sonde quand un anticheat (Grim, Vulcan...) signale un joueur. Les événements sont trouvés par
+     * réflexion (pas de dépendance) : les classes absentes sont simplement ignorées.
+     */
+    public void registerAnticheatHooks(@NotNull ClientDetectorExtra plugin){
+        final Settings st=plugin.getSettings();
+        if(!st.probeOnAnticheatFlag)return;
+        for(final String className:st.anticheatEvents){
+            try{
+                final Class<?> raw=Class.forName(className);
+                if(!Event.class.isAssignableFrom(raw))continue;
+                @SuppressWarnings("unchecked") final Class<? extends Event> type=(Class<? extends Event>)raw;
+                Bukkit.getPluginManager().registerEvent(type,this,EventPriority.MONITOR,(listener,event)->{
+                    if(type.isInstance(event))onAnticheatFlag(event);
+                },plugin,true);
+                plugin.getLogger().info("Sonde déclenchée par l'anticheat : "+className);
+            }catch(ClassNotFoundException ignored){
+            }catch(Throwable t){
+                plugin.getLogger().warning("Impossible d'écouter "+className+" : "+t.getMessage());
+            }
+        }
+    }
+
+    private void onAnticheatFlag(@NotNull Event event){
+        final Player p=playerOf(event);
+        if(p==null||p.hasPermission("clientdetector.bypass.probe"))return;
+        final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
+        if(!inst.getSettings().signProbeEnabled)return;
+        final long cooldown=inst.getSettings().anticheatCooldownMinutes*60_000L;
+        final Long last=lastProbe.get(p.getUniqueId());
+        if(last!=null&&System.currentTimeMillis()-last<cooldown)return;
+        lastProbe.put(p.getUniqueId(),System.currentTimeMillis());
+        inst.debug("Anticheat : "+p.getName()+" signalé par "+event.getEventName()+", sonde lancée");
+        ClientDetectorExtra.getServerImplementation().entity(p).run(()->start(p,null,false));
+    }
+
+    /** Récupère le joueur d'un événement d'anticheat (getPlayer() renvoie un Player ou un objet avec getUniqueId()). */
+    private static @Nullable Player playerOf(@NotNull Event event){
+        try{
+            final Method m=event.getClass().getMethod("getPlayer");
+            final Object o=m.invoke(event);
+            if(o instanceof Player pl)return pl;
+            if(o!=null){
+                final Object id=o.getClass().getMethod("getUniqueId").invoke(o);
+                if(id instanceof UUID uuid)return Bukkit.getPlayer(uuid);
+            }
+        }catch(Throwable ignored){}
+        return null;
     }
 }
