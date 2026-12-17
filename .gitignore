@@ -119,3 +119,7 @@ publish/
 .gradle/
 build/
 !gradle/wrapper/gradle-wrapper.jar
+
+# Outils locaux (banc de test, notes Claude) : hors du dépôt
+testbench/
+CLAUDE.md
