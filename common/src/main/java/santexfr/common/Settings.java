@@ -49,6 +49,8 @@ public final class Settings{
     //BLACKLIST
     public final boolean blacklistEnabled;
     public final boolean observeOnly;
+    /** Les admins (permission admin) échappent aux règles, sanctions et sondes, comme avec les permissions bypass. */
+    public final boolean adminsBypass;
     public final int kickDelaySeconds;
     public final List<String> actions;
 
@@ -111,6 +113,10 @@ public final class Settings{
     public final String dashboardBind;
     public final int dashboardPort;
     public final String dashboardToken;
+    public final boolean dashboardTls;
+    /** Keystore PKCS12 fourni (ex : certificat Let's Encrypt converti) ; vide = certificat auto-signé créé par le plugin. */
+    public final String dashboardKeystore;
+    public final String dashboardKeystorePassword;
 
     //BRAND ALIASES (mot-clé en minuscules -> nom affiché), dans l'ordre de la config
     public final LinkedHashMap<String,String> brandAliases;
@@ -154,6 +160,7 @@ public final class Settings{
 
         blacklistEnabled=c.getBoolean("blacklist.enabled",false);
         observeOnly=c.getBoolean("blacklist.observe-only",false);
+        adminsBypass=c.getBoolean("blacklist.admins-bypass",false);
         kickDelaySeconds=Math.max(0,c.getInt("blacklist.kick-delay-seconds",0));
         actions=List.copyOf(c.getStringList("blacklist.actions"));
 
@@ -225,6 +232,9 @@ public final class Settings{
         dashboardBind=str(c,"dashboard.bind","127.0.0.1").trim();
         dashboardPort=Math.max(1,Math.min(65535,c.getInt("dashboard.port",8765)));
         dashboardToken=str(c,"dashboard.token","").trim();
+        dashboardTls=c.getBoolean("dashboard.tls.enabled",false);
+        dashboardKeystore=str(c,"dashboard.tls.keystore","").trim();
+        dashboardKeystorePassword=str(c,"dashboard.tls.password","");
 
         brandAliases=new LinkedHashMap<>();
         for(final String key:c.getKeys("brand-aliases")){

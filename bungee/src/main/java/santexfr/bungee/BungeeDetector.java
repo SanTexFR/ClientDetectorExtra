@@ -215,8 +215,9 @@ public final class BungeeDetector implements Listener{
     }
 
     private List<RuleEngine.Match> evaluate(@NotNull ProxiedPlayer p,@NotNull RuleEngine.Phase phase){
-        if(p.hasPermission("clientdetector.bypass.blacklist"))return List.of();
         final Settings st=plugin.settings();
+        //Permission bypass, ou admin avec blacklist.admins-bypass : ni règle, ni sanction
+        if(p.hasPermission("clientdetector.bypass.blacklist")||(st.adminsBypass&&p.hasPermission(plugin.adminPermission())))return List.of();
         final List<RuleEngine.Match> matches=RuleEngine.evaluate(p.getUniqueId(),st.rules,context(p),phase);
         Detections.apply(p.getUniqueId(),p.getName(),matches,new Detections.Sink(){
             @Override

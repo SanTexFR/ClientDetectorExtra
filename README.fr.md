@@ -169,7 +169,7 @@ Options supplémentaires sur chaque règle :
 
 ### 🗓️ Résumé Discord & 🖥️ tableau de bord web
 - `webhooks.summary` : embed quotidien ou hebdomadaire sur ton webhook (joueurs et clients les plus utilisés depuis l'historique, détections par règle, nouveaux mods). Les compteurs sont gardés dans `summary-data.properties`.
-- `dashboard` : page web en lecture seule. Active-la puis ouvre `http://127.0.0.1:8765/?token=...` (jeton dans `dashboard-token.txt`, créé au premier lancement, ou `dashboard.token`). Elle écoute sur `127.0.0.1` par défaut : pour y accéder de l'extérieur, place un proxy HTTPS devant plutôt que d'ouvrir le port. Marche sur Paper, Fabric, Velocity et BungeeCord.
+- `dashboard` : page web en lecture seule. Active-la puis ouvre `http://127.0.0.1:8765/?token=...` (jeton dans `dashboard-token.txt`, créé au premier lancement, ou `dashboard.token`). Elle écoute sur `127.0.0.1` par défaut. Pour y accéder de l'extérieur, mets `bind: "0.0.0.0"`, un port que ton hébergeur t'attribue, et active `dashboard.tls` (HTTPS avec un certificat auto-signé créé au premier lancement, le navigateur demande de l'accepter une fois ; ou ton propre keystore PKCS12). Marche sur Paper, Fabric, Velocity et BungeeCord.
 
 ---
 
@@ -229,6 +229,7 @@ L'historique (MySQL, partageable avec tes serveurs Paper), les sanctions gradué
 - `clientdetector.admin` : Donnée par défaut pour toutes les commandes d'administration.
 - `clientdetector.bypass.blacklist` : Permet à un joueur de contourner les sanctions de la blacklist.
 - `clientdetector.bypass.probe` : Exclut un joueur de la sonde par panneau.
+- Avec `blacklist.admins-bypass: true`, tous les joueurs qui ont la permission admin échappent aux règles, sanctions et sondes (pratique pour tester des clients de triche toi-même).
 
 > 💡 La permission admin est configurable via l'option `permission` du `config.yml`.
 
@@ -463,6 +464,12 @@ dashboard:
   bind: "127.0.0.1"
   port: 8765
   token: ""
+  # HTTPS : true crée un certificat auto-signé au premier lancement (le navigateur demande de l'accepter une fois).
+  # keystore/password : ton propre certificat au format PKCS12 (ex : Let's Encrypt converti), laisse vide sinon.
+  tls:
+    enabled: false
+    keystore: ""
+    password: ""
 
 # Règles de détection : chaque règle a des conditions (toutes doivent être vraies) et une conséquence.
 # Conditions disponibles (toutes optionnelles) :
@@ -571,6 +578,8 @@ blacklist:
   enabled: true
   # true : prévient seulement le staff, sans appliquer aucune sanction (pour tester ta config)
   observe-only: false
+  # true : les joueurs qui ont la permission admin échappent aux règles, sanctions et sondes (pour tester des clients de triche)
+  admins-bypass: false
   # Secondes affichées à l'écran du joueur avant un KICK ou un BAN (0 = immédiat)
   kick-delay-seconds: 5
   # Commande utilisée par l'action BAN

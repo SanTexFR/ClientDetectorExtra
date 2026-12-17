@@ -165,7 +165,7 @@ Extra options on any rule:
 
 ### 🗓️ Discord summary & 🖥️ web dashboard
 - `webhooks.summary`: daily or weekly embed on your webhook (players and top clients from the history, detections per rule, new mods). Counters are kept in `summary-data.properties`.
-- `dashboard`: read-only web page. Enable it, then open `http://127.0.0.1:8765/?token=...` (token in `dashboard-token.txt`, created on first start, or `dashboard.token`). It listens on `127.0.0.1` by default: to reach it from outside, put an HTTPS reverse proxy in front of it rather than exposing the port. Works on Paper, Fabric, Velocity and BungeeCord.
+- `dashboard`: read-only web page. Enable it, then open `http://127.0.0.1:8765/?token=...` (token in `dashboard-token.txt`, created on first start, or `dashboard.token`). It listens on `127.0.0.1` by default. To reach it from outside, set `bind: "0.0.0.0"`, use a port your host gives you, and enable `dashboard.tls` (HTTPS with a self-signed certificate created on first start, the browser asks you to accept it once; or your own PKCS12 keystore). Works on Paper, Fabric, Velocity and BungeeCord.
 
 ---
 
@@ -225,6 +225,7 @@ History (MySQL, shareable with your Paper servers), graduated punishments, `look
 - `clientdetector.admin`: Default permission for all admin commands (configurable with `permission` in `config.yml`).
 - `clientdetector.bypass.blacklist`: Lets a player bypass the blacklist.
 - `clientdetector.bypass.probe`: Skips the sign probe for a player.
+- With `blacklist.admins-bypass: true`, every player with the admin permission skips rules, punishments and probes (handy to test cheat clients yourself).
 
 ---
 
@@ -456,6 +457,12 @@ dashboard:
   bind: "127.0.0.1"
   port: 8765
   token: ""
+  # HTTPS: true creates a self-signed certificate on first start (the browser asks you to accept it once).
+  # keystore/password: your own PKCS12 certificate (e.g. a converted Let's Encrypt one), leave empty otherwise.
+  tls:
+    enabled: false
+    keystore: ""
+    password: ""
 
 # Detection rules: each rule has conditions (all must be true) and a consequence.
 # Available conditions (all optional):
@@ -564,6 +571,8 @@ blacklist:
   enabled: true
   # true: only alerts the staff, without applying any punishment (to test your config)
   observe-only: false
+  # true: players with the admin permission skip rules, punishments and probes (to test cheat clients yourself)
+  admins-bypass: false
   # Seconds shown on the player's screen before a KICK or a BAN (0 = instant)
   kick-delay-seconds: 5
   # Command used by the BAN action

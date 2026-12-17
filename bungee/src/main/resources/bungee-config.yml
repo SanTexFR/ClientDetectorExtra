@@ -142,6 +142,12 @@ dashboard:
   bind: "127.0.0.1"
   port: 8765
   token: ""
+  # HTTPS : true crée un certificat auto-signé au premier lancement (le navigateur demande de l'accepter une fois).
+  # keystore/password : ton propre certificat au format PKCS12 (ex : Let's Encrypt converti), laisse vide sinon.
+  tls:
+    enabled: false
+    keystore: ""
+    password: ""
 
 # Règles de détection : chaque règle a des conditions (toutes doivent être vraies) et une conséquence.
 # Conditions disponibles (toutes optionnelles) :
@@ -250,6 +256,8 @@ blacklist:
   enabled: true
   # true : prévient seulement le staff, sans appliquer aucune sanction (pour tester ta config)
   observe-only: false
+  # true : les joueurs qui ont la permission admin échappent aux règles, sanctions et sondes (pour tester des clients de triche)
+  admins-bypass: false
   # Secondes affichées à l'écran du joueur avant un KICK ou un BAN (0 = immédiat)
   kick-delay-seconds: 5
   # Commande utilisée par l'action BAN (et par les bans demandés par les serveurs Paper)

@@ -97,7 +97,7 @@ public final class SignProbe implements Listener{
         final Settings st=ClientDetectorExtra.getInstance().getSettings();
         if(!st.signProbeEnabled||Signatures.probeKeys(st).isEmpty())return;
         final Player p=e.getPlayer();
-        if(p.hasPermission("clientdetector.bypass.probe"))return;
+        if(ClientDetectorExtra.getInstance().bypasses(p,"clientdetector.bypass.probe"))return;
         ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->start(p,null,false),Math.max(20L,st.signProbeDelaySeconds*20L));
 
         //Re-vérification régulière : certains joueurs injectent leur cheat après la connexion
@@ -307,7 +307,7 @@ public final class SignProbe implements Listener{
 
     private void onAnticheatFlag(@NotNull Event event){
         final Player p=playerOf(event);
-        if(p==null||p.hasPermission("clientdetector.bypass.probe"))return;
+        if(p==null||ClientDetectorExtra.getInstance().bypasses(p,"clientdetector.bypass.probe"))return;
         final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
         if(!inst.getSettings().signProbeEnabled)return;
         final long cooldown=inst.getSettings().anticheatCooldownMinutes*60_000L;

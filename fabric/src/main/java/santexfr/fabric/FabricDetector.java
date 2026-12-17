@@ -109,10 +109,17 @@ public final class FabricDetector{
     private static void maybeProbe(@NotNull ServerPlayer p,@NotNull List<RuleEngine.Match> found){
         final Settings st=ClientDetectorFabric.get().settings();
         if(!st.probeOnSuspiciousChannels||st.signProbeEnabled||Signatures.probeKeys(st).isEmpty())return;
-        if(FabricPermissions.has(p,"clientdetector.bypass.probe",false)||FabricSignProbe.isRunning(p.getUUID()))return;
+        if(bypasses(p,"clientdetector.bypass.probe")||FabricSignProbe.isRunning(p.getUUID()))return;
         if(!RuleEngine.suspiciousChannels(context(p),found))return;
         ClientDetectorFabric.get().debug("Sonde automatique pour "+p.getPlainTextName()+" (canaux suspects)");
         FabricSignProbe.start(p,null,false);
+    }
+
+    /** Permission bypass, ou admin quand blacklist.admins-bypass est activé. */
+    static boolean bypasses(@NotNull ServerPlayer p,@NotNull String bypassPermission){
+        final ClientDetectorFabric plugin=ClientDetectorFabric.get();
+        return FabricPermissions.has(p,bypassPermission,false)
+                ||(plugin.settings().adminsBypass&&FabricPermissions.has(p,plugin.adminPermission(),true));
     }
 
     /** Oublie les joueurs partis sans déconnexion vue (ex : pendant la configuration). */
@@ -163,7 +170,7 @@ public final class FabricDetector{
 
     static List<RuleEngine.Match> evaluate(@NotNull ServerPlayer p,@NotNull RuleEngine.Phase phase){
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
-        if(FabricPermissions.has(p,"clientdetector.bypass.blacklist",false))return List.of();
+        if(bypasses(p,"clientdetector.bypass.blacklist"))return List.of();
         final Settings st=plugin.settings();
         final List<RuleEngine.Match> matches=RuleEngine.evaluate(p.getUUID(),st.rules,context(p),phase);
         Detections.apply(p.getUUID(),p.getPlainTextName(),matches,new Detections.Sink(){

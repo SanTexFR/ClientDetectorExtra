@@ -367,6 +367,14 @@ public final class ClientDetectorExtra extends JavaPlugin implements Platform{
         return getRawMessage(key).replaceAll("§[0-9a-fk-orx]","");
     }
 
+    /**
+     * Le joueur échappe à cette vérification : permission bypass, ou admin quand blacklist.admins-bypass est activé.
+     * @param bypassPermission clientdetector.bypass.blacklist ou clientdetector.bypass.probe
+     */
+    public boolean bypasses(@NotNull Player p,@NotNull String bypassPermission){
+        return p.hasPermission(bypassPermission)||(settings.adminsBypass&&p.hasPermission(adminPermission));
+    }
+
     /** Accès MiniMessage brut aux messages, pour les réponses communes. */
     public @NotNull HistoryViews.Messages miniMessages(){
         return new HistoryViews.Messages(){

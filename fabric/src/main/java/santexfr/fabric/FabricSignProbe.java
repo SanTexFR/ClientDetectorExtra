@@ -57,7 +57,7 @@ public final class FabricSignProbe{
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
         final Settings st=plugin.settings();
         if(!st.signProbeEnabled||Signatures.probeKeys(st).isEmpty())return;
-        if(FabricPermissions.has(p,"clientdetector.bypass.probe",false))return;
+        if(FabricDetector.bypasses(p,"clientdetector.bypass.probe"))return;
         final UUID id=p.getUUID();
         plugin.runLater(()->{
             final ServerPlayer still=FabricDetector.player(id);

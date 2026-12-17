@@ -166,7 +166,7 @@ public class DetectorManager implements Listener{
      * @return les règles qui viennent de se déclencher
      */
     public static List<RuleEngine.Match> evaluateRules(ClientDetectorExtra instance, Player p, RuleEngine.Phase phase) {
-        if (p.hasPermission("clientdetector.bypass.blacklist")) return List.of();
+        if (instance.bypasses(p, "clientdetector.bypass.blacklist")) return List.of();
         final Settings st = instance.getSettings();
         final List<RuleEngine.Match> matches = RuleEngine.evaluate(p.getUniqueId(), st.rules, context(p), phase);
         Detections.apply(p.getUniqueId(), p.getName(), matches, new Detections.Sink() {
@@ -201,7 +201,7 @@ public class DetectorManager implements Listener{
         final Settings st = instance.getSettings();
         final SignProbe probe = SignProbe.get();
         if (!st.probeOnSuspiciousChannels || st.signProbeEnabled || probe == null || Signatures.probeKeys(st).isEmpty()) return;
-        if (p.hasPermission("clientdetector.bypass.probe") || probe.isRunning(p.getUniqueId())) return;
+        if (instance.bypasses(p, "clientdetector.bypass.probe") || probe.isRunning(p.getUniqueId())) return;
         if (!RuleEngine.suspiciousChannels(context(p), found)) return;
         instance.debug("Sonde automatique pour " + p.getName() + " (canaux suspects)");
         probe.start(p, null, false);
