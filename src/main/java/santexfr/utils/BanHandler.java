@@ -11,7 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Construit la commande de ban selon le plugin de sanctions installé (LiteBans, AdvancedBan) ou la config.
+ * Construit la commande de ban selon le plugin de sanctions installé (LiteBans, LibertyBans, AdvancedBan) ou la config.
  * Syntaxe de l'action : "BAN:raison" ou "BAN:7d:raison" (la durée de l'action remplace blacklist.ban.duration).
  */
 public final class BanHandler{
@@ -21,6 +21,7 @@ public final class BanHandler{
     public static @NotNull String resolvePlugin(@NotNull Settings st){
         if(!st.banPlugin.equals("auto"))return st.banPlugin;
         if(Bukkit.getPluginManager().getPlugin("LiteBans")!=null)return "litebans";
+        if(Bukkit.getPluginManager().getPlugin("LibertyBans")!=null)return "libertybans";
         if(Bukkit.getPluginManager().getPlugin("AdvancedBan")!=null)return "advancedban";
         return "vanilla";
     }
@@ -84,6 +85,7 @@ public final class BanHandler{
         final boolean temp=!duration.isEmpty();
         final String template=switch(plugin){
             case "litebans"->temp?"litebans:tempban %player% %duration% %reason%":"litebans:ban %player% %reason%";
+            case "libertybans"->temp?"libertybans:ban %player% %duration% %reason%":"libertybans:ban %player% %reason%";
             case "advancedban"->temp?"advancedban:tempban %player% %duration% %reason%":"advancedban:ban %player% %reason%";
             case "custom"->temp?st.customTempBanCommand:st.customBanCommand;
             default->"minecraft:ban %player% %reason%";
