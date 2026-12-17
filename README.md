@@ -131,6 +131,24 @@ if (api.isHistoryEnabled()) {
 
 ---
 
+## 🧩 Rule Engine
+
+Every detection is a **rule** in `config.yml`: conditions (all must be true) and a consequence. Add your own without waiting for an update.
+
+```yaml
+rules:
+  - name: "fake-vanilla"
+    brand: ["regex:^(vanilla|minecraft)$"]   # keyword, or "regex:" for an exact match
+    channels-any: ["*"]                     # channels-any / channels-all / channels-none, wildcard *
+    verdict: suspect                        # clean | protected | suspect | cheat
+    punish: false                           # true = run the blacklist actions
+    reason: "Fake vanilla brand"
+```
+
+Other conditions: `brand-not` (whitelist), `no-channels`, `mods` (detected mods), `probe` (`detected`, `protected`, `clean`), `bedrock`. Test your rules with `/cdetect test <brand> [mods...]`. Configs from 1.4.0 are converted automatically (backup in `config.pre-rules.yml`).
+
+---
+
 ## 📜 Commands & Permissions
 
 | Command | Description | Permission |
@@ -141,7 +159,7 @@ if (api.isHistoryEnabled()) {
 | `/cdetect mods <player>` | Shows the detected mods of a player | `clientdetector.admin` |
 | `/cdetect strikes <player> [reset]` | Shows or clears the strikes of a player | `clientdetector.admin` |
 | `/cdetect probe <player>` | Runs the sign probe on a player and shows the result | `clientdetector.admin` |
-| `/cdetect test <brand> [mods...]` | Simulates a client against your blacklist, without punishing anyone | `clientdetector.admin` |
+| `/cdetect test <brand> [mods...]` | Shows which rules a client would trigger, without punishing anyone | `clientdetector.admin` |
 | `/cdetect history <player>` | Shows the client history of a player | `clientdetector.admin` |
 | `/cdetect gui` | Opens the interactive clients menu | `clientdetector.admin` |
 | `/cdetect stats [duration]` | Client distribution, sorted. With a duration (`30m`, `24h`, `7d`, `2w`), uses the history | `clientdetector.admin` |
@@ -236,20 +254,6 @@ brand-aliases:
 
 # Advanced cheat client detection (techniques taken from open source anticheats)
 detection:
-  # "vanilla" brand while the client registers mod channels = fake brand
-  spoof-check: true
-  # true: a fake brand is punished with the blacklist actions. false: staff alert only
-  punish-spoof: false
-  # Brands sent by cheat clients to pretend to be another client ("regex=Name")
-  # Brand containing "geyser" while Floodgate doesn't confirm the Bedrock player
-  fake-geyser-check: true
-  # Empty brand, or odd variant of "vanilla" (e.g. "Vanilla1")
-  blank-brand-check: true
-  # "Hider" mods, whose only purpose is to hide other mods: the player is marked SUSPECT
-  hider-mods:
-    - "opsec"
-    - "exploitpreventer"
-    - "noexploit"
   # Alerts the staff when a client registers a channel never seen on this server (often a new mod)
   alert-unknown-namespaces: true
   # Readable names of known legit mods ("namespace=Name"), shown instead of the technical name
@@ -275,17 +279,6 @@ detection:
     - "jei=JEI"
     - "emi=EMI"
     - "modmenu=Mod Menu"
-  spoof-brands:
-    - "^lunarclient:v2\\.21\\.33-2612$=LiquidBounce (fake Lunar)"
-    - "^lunarclient:1\\.20\\.(4|1)$=ThunderHack (fake Lunar)"
-    - "^CB$=Fake CheatBreaker"
-  # A brand that claims a client must register at least one of its channels ("keyword=channel1,channel2")
-  # Disabled by default: test it on your server before enabling (risk of false positives)
-  require-channels:
-    enabled: false
-    rules:
-      - "lunarclient=lunar,lunarclient"
-      - "feather=feather"
   # EXPERIMENTAL - Sign probe: sends an invisible sign with mod translation keys,
   # and checks if the client translates them (= mod installed). Detects clients with no channel or brand (Meteor, LiquidBounce...).
   # Paper 1.21.4+ required. Only works for mods with a language file, and some clients block the technique.
@@ -379,11 +372,99 @@ webhooks:
       blacklist: ["player", "reason", "strike", "mods"]
       unknown: ["player", "client", "mods"]
 
+# Detection rules: each rule has conditions (all must be true) and a consequence.
+# Available conditions (all optional):
+#   brand: ["keyword", "regex:^exact$"]   the brand contains a keyword, or matches the regex
+#   brand-not: [...]                      the brand matches none of the patterns (to make a whitelist)
+#   channels-any / channels-all / channels-none: ["fabric*"]   client channels (wildcard *)
+#   no-channels: true                     the client registers no channel
+#   mods: ["xray"]                        detected mods (channels + sign probe)
+#   probe: detected | protected | clean   sign probe result
+#   bedrock: true | false
+# Consequence:
+#   verdict: clean | protected | suspect | cheat
+#   punish: true   applies the blacklist actions (actions, graduated punishments, repeat offenders)
+#   alert: true    alerts the staff (when punish is false; with punish, the NOTIFY action alerts)
+#   reason: "text shown in alerts and the verdict"
+# Test your rules with /cdetect test <brand> [mods...]
+rules:
+  - name: "cheat-clients"
+    brand: ["meteor", "wurst", "cheat", "liquidbounce", "impact", "aristois", "future", "inertia", "sigma"]
+    verdict: cheat
+    punish: true
+    reason: "Cheat client"
+  - name: "cheat-mods"
+    mods: ["wurst", "meteor", "liquidbounce", "thunderhack", "aristois", "bleachhack", "coffee client", "lumina", "killaura", "xray", "chestesp", "trouser streak", "glazed", "ui utils"]
+    verdict: cheat
+    punish: true
+    reason: "Forbidden mod"
+  # Whitelist: only these clients are allowed (disabled by default)
+  - name: "whitelist"
+    enabled: false
+    brand-not: ["vanilla", "fabric", "forge", "lunarclient"]
+    verdict: cheat
+    punish: true
+    reason: "Client not allowed"
+  # A vanilla client registers no channel: "vanilla" with channels = fake brand
+  - name: "fake-vanilla"
+    brand: ["regex:^(vanilla|minecraft)$"]
+    channels-any: ["*"]
+    verdict: suspect
+    reason: "Fake vanilla brand"
+  # Hard-coded brands sent by cheat clients to imitate Lunar
+  - name: "liquidbounce-spoof"
+    brand: ["regex:^lunarclient:v2\\.21\\.33-2612$"]
+    verdict: suspect
+    reason: "Fake Lunar (LiquidBounce)"
+  - name: "thunderhack-spoof"
+    brand: ["regex:^lunarclient:1\\.20\\.(4|1)$"]
+    verdict: suspect
+    reason: "Fake Lunar (ThunderHack)"
+  - name: "cheatbreaker-spoof"
+    brand: ["regex:^CB$"]
+    verdict: suspect
+    reason: "Fake CheatBreaker"
+  # A Lunar/Feather brand without its channels (disabled: test first, risk of false positives)
+  - name: "fake-lunar"
+    enabled: false
+    brand: ["lunarclient"]
+    channels-none: ["lunar*", "apollo*"]
+    verdict: suspect
+    reason: "Fake Lunar (no Lunar channel)"
+  - name: "fake-feather"
+    enabled: false
+    brand: ["feather"]
+    channels-none: ["feather*"]
+    verdict: suspect
+    reason: "Fake Feather (no Feather channel)"
+  - name: "fake-geyser"
+    brand: ["geyser"]
+    bedrock: false
+    verdict: suspect
+    reason: "Fake Geyser player"
+  - name: "blank-brand"
+    brand: ["regex:^$"]
+    verdict: suspect
+    reason: "Empty brand"
+  - name: "vanilla-variant"
+    brand: ["vanilla"]
+    brand-not: ["regex:^vanilla$"]
+    verdict: suspect
+    reason: "Odd vanilla variant"
+  # Mods made to hide other mods
+  - name: "hider-mods"
+    mods: ["opsec", "exploitpreventer", "noexploit"]
+    verdict: suspect
+    reason: "Hider mod"
+  # Client blocking the sign probe (only when the probe is enabled)
+  - name: "probe-protected"
+    probe: protected
+    verdict: protected
+    alert: false
+    reason: "Blocks the sign probe"
+
 blacklist:
   enabled: true
-  # blacklist: clients in "restricted-brands" are punished
-  # whitelist: only clients in "allowed-brands" are allowed
-  mode: blacklist
   # true: only alerts the staff, without applying any punishment (to test your config)
   observe-only: false
   # Seconds shown on the player's screen before a KICK or a BAN (0 = instant)
@@ -406,38 +487,6 @@ blacklist:
     actions:
       - "NOTIFY"
       - "BAN:1d:Repeatedly rejoining with an unauthorized client"
-  allowed-brands:
-    - "vanilla"
-    - "fabric"
-    - "forge"
-    - "lunarclient"
-  # Trigger keywords (case insensitive)
-  restricted-brands:
-    - "meteor"
-    - "wurst"
-    - "cheat"
-    - "liquidbounce"
-    - "impact"
-    - "aristois"
-    - "future"
-    - "inertia"
-    - "sigma"
-  # Forbidden mods (detected through the client channels), whatever the mode
-  restricted-mods:
-    - "wurst"
-    - "meteor"
-    - "liquidbounce"
-    - "thunderhack"
-    - "aristois"
-    - "bleachhack"
-    - "coffee client"
-    - "lumina"
-    - "killaura"
-    - "xray"
-    - "chestesp"
-    - "trouser streak"
-    - "glazed"
-    - "ui utils"
   # Actions triggered when a client or a mod is punished (when graduated punishments are disabled).
   # Available types: KICK, BAN, COMMAND, MESSAGE (message to the player), NOTIFY
   # Variables: %player%, %brand%
