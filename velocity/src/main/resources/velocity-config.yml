@@ -1,5 +1,6 @@
 # ClientDetectorExtra pour Velocity : détection au niveau du proxy, valable sur tout le réseau.
 # Les serveurs Paper derrière ce proxy peuvent lui confier leurs bans (blacklist.ban.plugin: proxy dans leur config).
+check-for-update: true
 debug: false
 permission: "clientdetector.admin"
 notify-console: true
@@ -7,6 +8,27 @@ notify-admin: true
 
 # Langue des messages : fr, en, es, de ou pt (fichiers dans plugins/clientdetectorextra/lang/)
 language: fr
+
+# Historique des clients (MySQL uniquement ici) : débloque lookup, strikes, stats sur une période, export,
+# les sanctions graduées et les alertes "client jamais vu" / "changement de client depuis la dernière connexion".
+# Utilise la même base que tes serveurs Paper pour partager l'historique sur tout le réseau.
+history:
+  enabled: false # Renseigne la connexion MySQL puis passe à true
+  storage: mysql
+  mysql:
+    host: "localhost"
+    port: 3306
+    database: "minecraft"
+    username: "root"
+    password: ""
+    ssl: false
+    pool-size: 5
+  alert-on-change: true
+  max-entries-shown: 10
+  # Supprime au démarrage l'historique plus vieux que X jours (0 = jamais)
+  retention-days: 90
+  # Prévient le staff quand un client jamais vu sur le réseau apparaît
+  alert-unknown-client: true
 
 # Noms affichés pour les clients (stats, GUI, API getBaseBrand).
 # Si le brand du joueur contient le mot-clé (à gauche), le nom à droite est utilisé. Le premier qui correspond gagne.
@@ -203,3 +225,18 @@ blacklist:
   actions:
     - "NOTIFY"
     - "KICK:<red>Les clients modifiés ne sont pas autorisés sur ce serveur !"
+  # Sanctions graduées : les infractions sont comptées (historique requis) et chaque étape a ses actions.
+  # Au-delà de la dernière étape, c'est la dernière qui s'applique. Variable en plus : %strike%
+  graduated:
+    enabled: false
+    window-days: 30 # Les infractions plus anciennes ne comptent plus
+    steps:
+      1:
+        - "NOTIFY"
+        - "MESSAGE:<red>Attention : ton client (%brand%) n'est pas autorisé. Prochaine fois : kick."
+      2:
+        - "NOTIFY"
+        - "KICK:<red>Client non autorisé (infraction n°%strike%)"
+      3:
+        - "NOTIFY"
+        - "BAN:Client non autorisé (infraction n°%strike%)"

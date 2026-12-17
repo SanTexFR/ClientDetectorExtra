@@ -3,18 +3,24 @@ package santexfr.velocity;
 import com.google.inject.Inject;
 import com.velocitypowered.api.command.CommandMeta;
 import com.velocitypowered.api.event.Subscribe;
+import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
+import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
+import org.bstats.velocity.Metrics;
 import org.jetbrains.annotations.NotNull;
 import org.yaml.snakeyaml.Yaml;
+import santexfr.common.HistoryService;
 import santexfr.common.Platform;
 import santexfr.common.ProxyProtocol;
 import santexfr.common.Settings;
+import santexfr.common.UpdateChecker;
 import santexfr.common.YamlConfigSource;
+import santexfr.common.YamlConfigUpdater;
 
 import java.io.File;
 import java.io.IOException;
@@ -23,6 +29,7 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
@@ -47,10 +54,16 @@ public final class ClientDetectorVelocity implements Platform{
     private final VelocityMessages messages=new VelocityMessages(this);
     private VelocityDetector detector;
 
+    /** Identifiant bStats de la version Velocity (à créer sur bstats.org) ; 0 = désactivé. */
+    private static final int BSTATS_ID=0;
+
+    private final Metrics.Factory metricsFactory;
+
     @Inject
-    public ClientDetectorVelocity(ProxyServer proxy,@DataDirectory Path dataDirectory){
+    public ClientDetectorVelocity(ProxyServer proxy,@DataDirectory Path dataDirectory,Metrics.Factory metricsFactory){
         this.proxy=proxy;
         this.dataDirectory=dataDirectory;
+        this.metricsFactory=metricsFactory;
     }
 
     @Subscribe
@@ -64,12 +77,39 @@ public final class ClientDetectorVelocity implements Platform{
 
         final CommandMeta meta=proxy.getCommandManager().metaBuilder("cdetectv").aliases("clientdetectorv").plugin(this).build();
         proxy.getCommandManager().register(meta,new VelocityCommand(this));
+        if(config().getBoolean("check-for-update",true)){
+            proxy.getScheduler().buildTask(this,this::checkUpdate).repeat(6,TimeUnit.HOURS).schedule();
+        }
+        if(BSTATS_ID>0)metricsFactory.make(this,BSTATS_ID);
         logger.info("ClientDetectorExtra "+BuildInfo.VERSION+" activé sur Velocity ("+settings.rules.size()+" règle(s)).");
+    }
+
+    /** Prévient les admins d'une mise à jour à leur connexion. */
+    @Subscribe
+    public void onPostLogin(PostLoginEvent e){
+        final String latest=UpdateChecker.latestAvailable();
+        if(latest!=null&&e.getPlayer().hasPermission(adminPermission()))
+            e.getPlayer().sendMessage(messages.get("update-ingame",true,"%current%",BuildInfo.VERSION,"%latest%",latest,"%url%",UpdateChecker.releaseUrl()));
+    }
+
+    private void checkUpdate(){
+        try{
+            final String latest=UpdateChecker.check(BuildInfo.VERSION);
+            if(latest==null)return;
+            for(final String line:messages.rawList("update-console"))
+                logger.warning(messages.strip(line.replace("%current%",BuildInfo.VERSION).replace("%latest%",latest).replace("%url%",UpdateChecker.releaseUrl())));
+            for(final Player p:proxy.getAllPlayers())
+                if(p.hasPermission(adminPermission()))
+                    p.sendMessage(messages.get("update-ingame",true,"%current%",BuildInfo.VERSION,"%latest%",latest,"%url%",UpdateChecker.releaseUrl()));
+        }catch(Exception ex){
+            logger.warning("Update check failed: "+ex.getMessage());
+        }
     }
 
     @Subscribe
     public void onShutdown(ProxyShutdownEvent e){
         proxy.getChannelRegistrar().unregister(CHANNEL);
+        HistoryService.stop();
     }
 
     /** Recharge config.yml et les fichiers de langue. */
@@ -79,6 +119,14 @@ public final class ClientDetectorVelocity implements Platform{
             final File file=dataDirectory.resolve("config.yml").toFile();
             //Nom distinct dans le jar : le jar universel contient aussi le config.yml de Paper
             if(!file.exists())copyResource("velocity-config.yml",file);
+            else{
+                try(InputStream defaults=getClass().getClassLoader().getResourceAsStream("velocity-config.yml")){
+                    if(defaults!=null){
+                        final List<String> added=YamlConfigUpdater.update(file,defaults);
+                        if(!added.isEmpty())logger.info("config.yml mis à jour : "+added.size()+" nouvelle(s) option(s) ajoutée(s) "+added+". Ancienne version : config.old.yml");
+                    }
+                }
+            }
             try(Reader reader=Files.newBufferedReader(file.toPath(),StandardCharsets.UTF_8)){
                 final Object loaded=new Yaml().load(reader);
                 rawConfig=loaded instanceof Map<?,?> m?m:Map.of();
@@ -88,6 +136,7 @@ public final class ClientDetectorVelocity implements Platform{
         }
         settings=new Settings(new YamlConfigSource(rawConfig));
         messages.load(new YamlConfigSource(rawConfig).getString("language","fr"));
+        HistoryService.start();
     }
 
     /** Copie un fichier par défaut du jar. */

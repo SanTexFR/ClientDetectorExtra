@@ -6,12 +6,16 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.yaml.snakeyaml.Yaml;
+import santexfr.common.HistoryService;
 import santexfr.common.Platform;
 import santexfr.common.Settings;
+import santexfr.common.UpdateChecker;
 import santexfr.common.YamlConfigSource;
+import santexfr.common.YamlConfigUpdater;
 
 import java.io.File;
 import java.io.IOException;
@@ -20,6 +24,7 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -58,8 +63,34 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
         FabricDetector.register(this);
         CommandRegistrationCallback.EVENT.register((dispatcher,context,selection)->FabricCommand.register(dispatcher,this));
         ServerLifecycleEvents.SERVER_STARTED.register(s->server=s);
-        ServerLifecycleEvents.SERVER_STOPPED.register(s->server=null);
+        ServerLifecycleEvents.SERVER_STOPPED.register(s->{
+            server=null;
+            HistoryService.stop();
+        });
+        if(config().getBoolean("check-for-update",true))scheduler.scheduleAtFixedRate(this::checkUpdate,10,6*3600,TimeUnit.SECONDS);
         logger.info("ClientDetectorExtra "+version()+" activé sur Fabric ("+settings.rules.size()+" règle(s)).");
+    }
+
+    private void checkUpdate(){
+        try{
+            final String latest=UpdateChecker.check(version());
+            if(latest==null)return;
+            for(final String line:messages.rawList("update-console"))
+                logger.warning(messages.strip(line.replace("%current%",version()).replace("%latest%",latest).replace("%url%",UpdateChecker.releaseUrl())));
+            runSync(()->{
+                final MinecraftServer s=server;
+                if(s!=null)for(final ServerPlayer p:s.getPlayerList().getPlayers())notifyUpdate(p);
+            });
+        }catch(Exception ex){
+            logger.warning("Update check failed: "+ex.getMessage());
+        }
+    }
+
+    /** Prévient un admin si une mise à jour est disponible. */
+    void notifyUpdate(@NotNull ServerPlayer p){
+        final String latest=UpdateChecker.latestAvailable();
+        if(latest!=null&&FabricPermissions.has(p,adminPermission(),true))
+            p.sendSystemMessage(messages.get("update-ingame",true,"%current%",version(),"%latest%",latest,"%url%",UpdateChecker.releaseUrl()));
     }
 
     public static @NotNull ClientDetectorFabric get(){
@@ -73,6 +104,14 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
             final File file=dataDirectory.resolve("config.yml").toFile();
             //Nom distinct dans le jar : le jar universel contient aussi les configs Paper et Velocity
             if(!file.exists())copyResource("fabric-config.yml",file);
+            else{
+                try(InputStream defaults=getClass().getClassLoader().getResourceAsStream("fabric-config.yml")){
+                    if(defaults!=null){
+                        final List<String> added=YamlConfigUpdater.update(file,defaults);
+                        if(!added.isEmpty())logger.info("config.yml mis à jour : "+added.size()+" nouvelle(s) option(s) ajoutée(s) "+added+". Ancienne version : config.old.yml");
+                    }
+                }
+            }
             try(Reader reader=Files.newBufferedReader(file.toPath(),StandardCharsets.UTF_8)){
                 final Object loaded=new Yaml().load(reader);
                 rawConfig=loaded instanceof Map<?,?> m?m:Map.of();
@@ -82,6 +121,7 @@ public final class ClientDetectorFabric implements ModInitializer,Platform{
         }
         settings=new Settings(new YamlConfigSource(rawConfig));
         messages.load(new YamlConfigSource(rawConfig).getString("language","fr"));
+        HistoryService.start();
     }
 
     void copyResource(@NotNull String resource,@NotNull File target)throws IOException{

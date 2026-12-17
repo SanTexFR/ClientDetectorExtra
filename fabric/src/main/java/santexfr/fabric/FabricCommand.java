@@ -8,6 +8,9 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.NotNull;
+import santexfr.common.HistoryManager;
+import santexfr.common.HistoryService;
+import santexfr.common.HistoryViews;
 import santexfr.common.Settings;
 import santexfr.common.VerdictStore;
 import santexfr.common.rules.RuleContext;
@@ -43,6 +46,21 @@ final class FabricCommand{
                 .then(Commands.literal("test").then(Commands.argument("args",StringArgumentType.greedyString())
                         .executes(ctx->test(ctx,plugin))))
                 .then(Commands.literal("alerts").executes(ctx->alerts(ctx,plugin)))
+                .then(Commands.literal("history").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
+                        .executes(ctx->history(ctx,plugin,"history",StringArgumentType.getString(ctx,"player"),""))))
+                .then(Commands.literal("lookup").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
+                        .executes(ctx->history(ctx,plugin,"lookup",StringArgumentType.getString(ctx,"player"),""))))
+                .then(Commands.literal("strikes").then(Commands.argument("player",StringArgumentType.word()).suggests(players)
+                        .executes(ctx->history(ctx,plugin,"strikes",StringArgumentType.getString(ctx,"player"),""))
+                        .then(Commands.literal("reset").executes(ctx->history(ctx,plugin,"strikes",StringArgumentType.getString(ctx,"player"),"reset")))))
+                .then(Commands.literal("stats").executes(ctx->history(ctx,plugin,"stats","",""))
+                        .then(Commands.argument("duration",StringArgumentType.word())
+                                .executes(ctx->history(ctx,plugin,"stats",StringArgumentType.getString(ctx,"duration"),""))))
+                .then(Commands.literal("export").then(Commands.argument("what",StringArgumentType.word())
+                        .suggests((ctx,b)->{b.suggest("history");b.suggest("stats");return b.buildFuture();})
+                        .executes(ctx->history(ctx,plugin,"export",StringArgumentType.getString(ctx,"what"),""))
+                        .then(Commands.argument("duration",StringArgumentType.word())
+                                .executes(ctx->history(ctx,plugin,"export",StringArgumentType.getString(ctx,"what"),StringArgumentType.getString(ctx,"duration"))))))
                 .then(Commands.literal("reload").executes(ctx->{
                     plugin.reload();
                     ctx.getSource().sendSystemMessage(plugin.messages().get("reload",true));
@@ -53,7 +71,8 @@ final class FabricCommand{
     private static int help(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){
         final FabricMessages m=plugin.messages();
         ctx.getSource().sendSystemMessage(m.format("<#55ffff>--- ClientDetectorExtra (Fabric) ---"));
-        for(final String line:List.of("info <player>","list <client>","mods <player>","test <brand> [mods...]","alerts","reload"))
+        for(final String line:List.of("info <player>","lookup <player>","list <client>","mods <player>","history <player>",
+                "strikes <player> [reset]","stats [duration]","export <history|stats> [duration]","test <brand> [mods...]","alerts","reload"))
             ctx.getSource().sendSystemMessage(m.format("<#ffffff>/cdetect "+line.replace("<","\\<")));
         return 1;
     }
@@ -122,6 +141,50 @@ final class FabricCommand{
                     "%action%",m.plain(punish?"test-punish":"test-alert")));
         }
         return 1;
+    }
+
+    /** history, lookup, strikes, stats, export (base de données lue hors du thread du serveur). */
+    private static int history(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin,String sub,String arg,String extra){
+        final FabricMessages m=plugin.messages();
+        final CommandSourceStack source=ctx.getSource();
+        final Map<String,Integer> online=new HashMap<>();
+        for(final ServerPlayer p:source.getServer().getPlayerList().getPlayers())online.merge(plugin.baseBrand(FabricDetector.brand(p)),1,Integer::sum);
+        if(sub.equals("stats")&&arg.isEmpty()){
+            send(source,plugin,HistoryViews.stats(m,m.raw("prefix")+m.raw("stats-header"),online,source.getServer().getPlayerList().getPlayerCount()));
+            return 1;
+        }
+        final HistoryManager history=HistoryService.get();
+        if(history==null){
+            source.sendSystemMessage(m.get("history-disabled",true));
+            return 0;
+        }
+        final Settings st=plugin.settings();
+        final boolean isOnline=source.getServer().getPlayerList().getPlayerByName(arg)!=null;
+        plugin.runAsync(()->{
+            final List<HistoryViews.Line> lines=switch(sub){
+                case "history"->HistoryViews.history(history,m,arg,st.historyMaxShown);
+                case "lookup"->HistoryViews.lookup(history,m,arg,isOnline);
+                case "strikes"->HistoryViews.strikes(history,m,arg,extra.equals("reset"),st.historyMaxShown);
+                case "stats"->{
+                    final long ms=HistoryViews.parseDuration(arg);
+                    yield ms<=0?List.of(new HistoryViews.Line(m.raw("prefix")+m.raw("stats-bad-duration")))
+                            :HistoryViews.statsPeriod(history,m,plugin::baseBrand,arg,ms);
+                }
+                default->{
+                    final String what=arg.toLowerCase(Locale.ROOT);
+                    final long ms=extra.isEmpty()?0:HistoryViews.parseDuration(extra);
+                    yield (!what.equals("history")&&!what.equals("stats"))||ms<0
+                            ?List.of(new HistoryViews.Line(m.raw("prefix")+m.raw("stats-bad-duration")))
+                            :List.of(HistoryViews.export(history,m,plugin.dataFolder(),what,ms,online,plugin::baseBrand));
+                }
+            };
+            plugin.runSync(()->send(source,plugin,lines));
+        });
+        return 1;
+    }
+
+    private static void send(CommandSourceStack source,ClientDetectorFabric plugin,List<HistoryViews.Line> lines){
+        for(final HistoryViews.Line line:lines)source.sendSystemMessage(plugin.messages().format(line.raw(),line.placeholders()));
     }
 
     private static int alerts(CommandContext<CommandSourceStack> ctx,ClientDetectorFabric plugin){

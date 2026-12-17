@@ -72,10 +72,15 @@ public final class FabricDetector{
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
         final UUID id=p.getUUID();
         online.add(id);
+        plugin.runLater(()->{
+            final ServerPlayer still=player(id);
+            if(still!=null)plugin.notifyUpdate(still);
+        },2000L);
         final String brand=brand(p);
         broadcast(plugin.messages().get("player-info",true,"%player%",p.getPlainTextName(),"%brand%",brand,
                 "%is_bedrock%",plugin.messages().plain(isBedrock(p)?"bool-yes":"bool-no")));
         evaluate(p,RuleEngine.Phase.JOIN);
+        recordJoin(p,brand);
         plugin.runLater(()->{
             final ServerPlayer still=player(id);
             if(still==null)return;
@@ -119,65 +124,117 @@ public final class FabricDetector{
     //SANCTIONS
 
     private static void punish(@NotNull ServerPlayer p,@NotNull String detail,@NotNull String alertTemplate){
-        final ClientDetectorFabric plugin=ClientDetectorFabric.get();
-        final FabricMessages m=plugin.messages();
-        final Settings st=plugin.settings();
-        final String name=p.getPlainTextName();
-        if(st.observeOnly){
-            broadcast(m.format(m.raw("prefix")+m.raw("alert-observe")+alertTemplate,"%player%",name,"%brand%",detail));
-            return;
-        }
-        List<String> actions=st.actions;
-        if(st.repeatEnabled&&Actions.containsKick(actions)){
-            final int kicks=Actions.recordKick(p.getUUID(),st.repeatWithinMinutes);
-            if(kicks>=st.repeatKicks&&!st.repeatActions.isEmpty()){
-                Actions.resetKicks(p.getUUID());
-                broadcast(m.get("alert-repeat",true,"%player%",name,"%kicks%",String.valueOf(kicks),"%minutes%",String.valueOf(st.repeatWithinMinutes)));
-                actions=st.repeatActions;
-            }
-        }
-        plugin.debug("Actions pour "+name+" ("+detail+") : "+actions);
+        Punisher.punish(HOST,target(p.getUUID(),p.getPlainTextName()),detail,alertTemplate);
+    }
 
-        final UUID id=p.getUUID();
-        final long delayMs=st.kickDelaySeconds*1000L;
-        boolean graceShown=false;
-        for(final String action:actions){
-            final String[] parts=action.split(":",2);
-            final String type=parts[0].trim().toUpperCase(Locale.ROOT);
-            final String value=parts.length>1?parts[1].replace("%player%",name).replace("%brand%",detail):"";
-            final boolean disconnects=type.equals("KICK")||type.equals("BAN");
-            if(disconnects&&delayMs>0&&!graceShown){
-                graceShown=true;
-                p.connection.send(new ClientboundSetTitlesAnimationPacket(5,st.kickDelaySeconds*20,5));
-                p.connection.send(new ClientboundSetSubtitleTextPacket(m.get("grace-subtitle",false,"%seconds%",String.valueOf(st.kickDelaySeconds))));
-                p.connection.send(new ClientboundSetTitleTextPacket(m.get("grace-title",false)));
-            }
-            final long delay=disconnects?delayMs:0;
-            switch(type){
-                case "KICK"->plugin.runLater(()->{
-                    final ServerPlayer target=player(id);
-                    if(target!=null)target.connection.disconnect(value.isEmpty()?m.get("blacklist-default-kick",false):m.format(value));
-                },delay);
-                case "BAN"->plugin.runLater(()->{
-                    final ServerPlayer target=player(id);
-                    if(target!=null)ban(target,value);
-                },delay);
-                case "COMMAND"->plugin.runSync(()->runCommand(value));
-                case "MESSAGE"->p.sendSystemMessage(m.format(value));
-                case "NOTIFY"->{
-                    broadcast(m.format(m.raw("prefix")+alertTemplate,"%player%",name,"%brand%",detail));
-                    if(st.webhookAlertBlacklist)webhook("blacklist",p,Map.of("reason",detail,"strike","0"));
-                }
-                default->plugin.logger().warning("Action inconnue : "+action);
-            }
+    /** Ce que le serveur Fabric fournit aux sanctions communes. */
+    private static final Punisher.Host HOST=new Punisher.Host(){
+        @Override
+        public void notifyStaff(@NotNull String rawTemplate,@NotNull String... placeholders){
+            ClientDetectorFabric.get().runSync(()->broadcast(ClientDetectorFabric.get().messages().format(rawTemplate,placeholders)));
         }
+
+        @Override
+        public void runCommand(@NotNull String command){
+            ClientDetectorFabric.get().runSync(()->FabricDetector.runCommand(command));
+        }
+
+        @Override
+        public void later(@NotNull Runnable task,long delayMillis){
+            if(delayMillis<=0)ClientDetectorFabric.get().runSync(task);
+            else ClientDetectorFabric.get().runLater(task,delayMillis);
+        }
+
+        @Override
+        public void webhookBlacklist(@NotNull Punisher.Target target,@NotNull String detail,int strike){
+            final ServerPlayer p=player(target.id());
+            if(p!=null)webhook("blacklist",p,Map.of("reason",detail,"strike",String.valueOf(strike)));
+        }
+
+        @Override
+        public @NotNull String raw(@NotNull String key){
+            return ClientDetectorFabric.get().messages().raw(key);
+        }
+
+        @Override
+        public HistoryManager history(){
+            return HistoryService.get();
+        }
+    };
+
+    /** Cible des sanctions : retrouve le joueur à chaque action (il peut s'être déconnecté entre-temps). */
+    private static @NotNull Punisher.Target target(@NotNull UUID id,@NotNull String name){
+        return new Punisher.Target(){
+            @Override public @NotNull UUID id(){return id;}
+            @Override public @NotNull String name(){return name;}
+            @Override public boolean online(){return player(id)!=null;}
+
+            @Override
+            public void kick(String rawMessage){
+                final ServerPlayer p=player(id);
+                final FabricMessages m=ClientDetectorFabric.get().messages();
+                if(p!=null)p.connection.disconnect(rawMessage==null?m.get("blacklist-default-kick",false):m.format(rawMessage));
+            }
+
+            @Override
+            public void ban(@NotNull String value){
+                final ServerPlayer p=player(id);
+                if(p!=null)FabricDetector.ban(p,value);
+            }
+
+            @Override
+            public void message(@NotNull String rawMessage){
+                ClientDetectorFabric.get().runSync(()->{
+                    final ServerPlayer p=player(id);
+                    if(p!=null)p.sendSystemMessage(ClientDetectorFabric.get().messages().format(rawMessage));
+                });
+            }
+
+            @Override
+            public void showGrace(int seconds){
+                ClientDetectorFabric.get().runSync(()->{
+                    final ServerPlayer p=player(id);
+                    if(p==null)return;
+                    final FabricMessages m=ClientDetectorFabric.get().messages();
+                    p.connection.send(new ClientboundSetTitlesAnimationPacket(5,seconds*20,5));
+                    p.connection.send(new ClientboundSetSubtitleTextPacket(m.get("grace-subtitle",false,"%seconds%",String.valueOf(seconds))));
+                    p.connection.send(new ClientboundSetTitleTextPacket(m.get("grace-title",false)));
+                });
+            }
+        };
+    }
+
+    /** Historique : client jamais vu, changement depuis la dernière connexion, puis enregistrement. */
+    private static void recordJoin(@NotNull ServerPlayer p,@NotNull String brand){
+        final HistoryManager history=HistoryService.get();
+        if(history==null)return;
+        final ClientDetectorFabric plugin=ClientDetectorFabric.get();
+        final Settings st=plugin.settings();
+        final UUID id=p.getUUID();
+        final String name=p.getPlainTextName();
+        final boolean bedrock=isBedrock(p);
+        plugin.runAsync(()->{
+            final boolean fresh=history.isNewClient(plugin.baseBrand(brand))&&st.alertUnknownClient;
+            final String previous=history.record(id,name,brand,bedrock);
+            plugin.runSync(()->{
+                final ServerPlayer still=player(id);
+                if(fresh){
+                    broadcast(plugin.messages().get("alert-unknown-client",true,"%player%",name,"%brand%",brand));
+                    if(still!=null&&st.webhookAlertUnknown)webhook("unknown",still,Map.of("client",brand));
+                }
+                if(previous!=null&&!previous.equals(brand)&&st.historyAlertOnChange){
+                    broadcast(plugin.messages().get("alert-login-change",true,"%player%",name,"%old%",previous,"%new%",brand));
+                    if(still!=null&&plugin.config().getBoolean("webhooks.alert-client-change",true))webhook("change",still,Map.of("old",previous,"new",brand));
+                }
+            });
+        });
     }
 
     /**
      * Ban : "proxy" le confie à ClientDetectorExtra sur Velocity (plugin de sanctions du proxy),
      * "custom" lance la commande de la config, sinon ban vanilla (liste de bans du serveur, durée gérée).
      */
-    private static void ban(@NotNull ServerPlayer p,@NotNull String value){
+    static void ban(@NotNull ServerPlayer p,@NotNull String value){
         final ClientDetectorFabric plugin=ClientDetectorFabric.get();
         final Settings st=plugin.settings();
         switch(st.banPlugin){
@@ -199,7 +256,7 @@ public final class FabricDetector{
         }
     }
 
-    private static void runCommand(@NotNull String command){
+    static void runCommand(@NotNull String command){
         final MinecraftServer server=ClientDetectorFabric.get().server();
         if(server!=null)server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),command);
     }

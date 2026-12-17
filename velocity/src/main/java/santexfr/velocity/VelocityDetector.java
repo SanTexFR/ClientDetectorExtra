@@ -59,6 +59,7 @@ public final class VelocityDetector{
         broadcast(plugin.messages().get("player-info",true,"%player%",p.getUsername(),"%brand%",brand,
                 "%is_bedrock%",plugin.messages().plain(isBedrock(p)?"bool-yes":"bool-no")));
         evaluate(p,RuleEngine.Phase.JOIN);
+        recordJoin(p,brand);
         plugin.runLater(()->{
             if(p.isActive()){
                 evaluate(p,RuleEngine.Phase.MODS);
@@ -103,6 +104,25 @@ public final class VelocityDetector{
                 ()->runBanCommand(message.player(),message.value()));
     }
 
+    /** Historique : client jamais vu, changement depuis la dernière connexion, puis enregistrement. */
+    private void recordJoin(@NotNull Player p,@NotNull String brand){
+        final HistoryManager history=HistoryService.get();
+        if(history==null)return;
+        final Settings st=plugin.settings();
+        final boolean bedrock=isBedrock(p);
+        plugin.runAsync(()->{
+            if(history.isNewClient(plugin.baseBrand(brand))&&st.alertUnknownClient){
+                broadcast(plugin.messages().get("alert-unknown-client",true,"%player%",p.getUsername(),"%brand%",brand));
+                if(st.webhookAlertUnknown)webhook("unknown",p,Map.of("client",brand));
+            }
+            final String previous=history.record(p.getUniqueId(),p.getUsername(),brand,bedrock);
+            if(previous!=null&&!previous.equals(brand)&&st.historyAlertOnChange){
+                broadcast(plugin.messages().get("alert-login-change",true,"%player%",p.getUsername(),"%old%",previous,"%new%",brand));
+                if(plugin.config().getBoolean("webhooks.alert-client-change",true))webhook("change",p,Map.of("old",previous,"new",brand));
+            }
+        });
+    }
+
     //RÈGLES
 
     /** Ce qu'on sait du joueur pour les règles. */
@@ -131,52 +151,71 @@ public final class VelocityDetector{
     //SANCTIONS
 
     private void punish(@NotNull Player p,@NotNull String detail,@NotNull String alertTemplate){
-        final Settings st=plugin.settings();
-        if(st.observeOnly){
-            broadcast(plugin.messages().format(plugin.messages().raw("prefix")+plugin.messages().raw("alert-observe")+alertTemplate,
-                    "%player%",p.getUsername(),"%brand%",detail));
-            return;
-        }
-        List<String> actions=st.actions;
-        if(st.repeatEnabled&&Actions.containsKick(actions)){
-            final int kicks=Actions.recordKick(p.getUniqueId(),st.repeatWithinMinutes);
-            if(kicks>=st.repeatKicks&&!st.repeatActions.isEmpty()){
-                Actions.resetKicks(p.getUniqueId());
-                broadcast(plugin.messages().get("alert-repeat",true,"%player%",p.getUsername(),
-                        "%kicks%",String.valueOf(kicks),"%minutes%",String.valueOf(st.repeatWithinMinutes)));
-                actions=st.repeatActions;
-            }
-        }
-        plugin.debug("Actions pour "+p.getUsername()+" ("+detail+") : "+actions);
+        Punisher.punish(host,target(p),detail,alertTemplate);
+    }
 
-        final long delayMs=st.kickDelaySeconds*1000L;
-        boolean graceShown=false;
-        for(final String action:actions){
-            final String[] parts=action.split(":",2);
-            final String type=parts[0].trim().toUpperCase(Locale.ROOT);
-            final String value=parts.length>1?parts[1].replace("%player%",p.getUsername()).replace("%brand%",detail):"";
-            final boolean disconnects=type.equals("KICK")||type.equals("BAN");
-            if(disconnects&&delayMs>0&&!graceShown){
-                graceShown=true;
-                p.showTitle(Title.title(plugin.messages().get("grace-title",false),
-                        plugin.messages().get("grace-subtitle",false,"%seconds%",String.valueOf(st.kickDelaySeconds)),
-                        Title.Times.times(Duration.ofMillis(250),Duration.ofSeconds(st.kickDelaySeconds),Duration.ofMillis(250))));
-            }
-            final long delay=disconnects?delayMs:0;
-            switch(type){
-                case "KICK"->plugin.runLater(()->{
-                    if(p.isActive())p.disconnect(value.isEmpty()?plugin.messages().get("blacklist-default-kick",false):plugin.messages().format(value));
-                },delay);
-                case "BAN"->plugin.runLater(()->ban(p,value),delay);
-                case "COMMAND"->plugin.proxy().getCommandManager().executeAsync(plugin.proxy().getConsoleCommandSource(),value);
-                case "MESSAGE"->p.sendMessage(plugin.messages().format(value));
-                case "NOTIFY"->{
-                    broadcast(plugin.messages().format(plugin.messages().raw("prefix")+alertTemplate,"%player%",p.getUsername(),"%brand%",detail));
-                    if(st.webhookAlertBlacklist)webhook("blacklist",p,Map.of("reason",detail,"strike","0"));
-                }
-                default->plugin.logger().warning("Action inconnue : "+action);
-            }
+    /** Ce que le proxy fournit aux sanctions communes. */
+    private final Punisher.Host host=new Punisher.Host(){
+        @Override
+        public void notifyStaff(@NotNull String rawTemplate,@NotNull String... placeholders){
+            broadcast(plugin.messages().format(rawTemplate,placeholders));
         }
+
+        @Override
+        public void runCommand(@NotNull String command){
+            plugin.proxy().getCommandManager().executeAsync(plugin.proxy().getConsoleCommandSource(),command);
+        }
+
+        @Override
+        public void later(@NotNull Runnable task,long delayMillis){
+            if(delayMillis<=0)task.run();
+            else plugin.runLater(task,delayMillis);
+        }
+
+        @Override
+        public void webhookBlacklist(@NotNull Punisher.Target target,@NotNull String detail,int strike){
+            plugin.proxy().getPlayer(target.id()).ifPresent(p->webhook("blacklist",p,Map.of("reason",detail,"strike",String.valueOf(strike))));
+        }
+
+        @Override
+        public @NotNull String raw(@NotNull String key){
+            return plugin.messages().raw(key);
+        }
+
+        @Override
+        public HistoryManager history(){
+            return HistoryService.get();
+        }
+    };
+
+    private @NotNull Punisher.Target target(@NotNull Player p){
+        return new Punisher.Target(){
+            @Override public @NotNull UUID id(){return p.getUniqueId();}
+            @Override public @NotNull String name(){return p.getUsername();}
+            @Override public boolean online(){return p.isActive();}
+
+            @Override
+            public void kick(String rawMessage){
+                p.disconnect(rawMessage==null?plugin.messages().get("blacklist-default-kick",false):plugin.messages().format(rawMessage));
+            }
+
+            @Override
+            public void ban(@NotNull String value){
+                VelocityDetector.this.ban(p,value);
+            }
+
+            @Override
+            public void message(@NotNull String rawMessage){
+                p.sendMessage(plugin.messages().format(rawMessage));
+            }
+
+            @Override
+            public void showGrace(int seconds){
+                p.showTitle(Title.title(plugin.messages().get("grace-title",false),
+                        plugin.messages().get("grace-subtitle",false,"%seconds%",String.valueOf(seconds)),
+                        Title.Times.times(Duration.ofMillis(250),Duration.ofSeconds(seconds),Duration.ofMillis(250))));
+            }
+        };
     }
 
     /** Bannit avec le plugin de sanctions du proxy ; sans plugin, le joueur est seulement expulsé. */

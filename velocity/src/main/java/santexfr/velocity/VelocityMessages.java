@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.jetbrains.annotations.NotNull;
 import org.yaml.snakeyaml.Yaml;
+import santexfr.common.HistoryViews;
 
 import java.io.File;
 import java.io.IOException;
@@ -15,7 +16,7 @@ import java.nio.file.Files;
 import java.util.*;
 
 /** Messages de lang/*.yml (partagés avec Paper), affichés en MiniMessage. */
-public final class VelocityMessages{
+public final class VelocityMessages implements HistoryViews.Messages{
     private static final String[] LANGUAGES={"fr","en","es","de","pt"};
     private static final MiniMessage MM=MiniMessage.miniMessage();
 
@@ -61,18 +62,25 @@ public final class VelocityMessages{
     }
 
     /** Texte MiniMessage brut d'une clé. */
+    @Override
     public @NotNull String raw(@NotNull String key){
         final Object o=messages.get(key);
         return o==null?"<red>Missing msg: "+key:String.valueOf(o);
     }
 
     /** Lignes d'une clé de type liste (ex : help). */
+    @Override
     public @NotNull List<String> rawList(@NotNull String key){
         final Object o=messages.get(key);
         if(!(o instanceof List<?> l))return List.of(raw(key));
         final List<String> out=new ArrayList<>();
         for(final Object e:l)out.add(String.valueOf(e));
         return out;
+    }
+
+    /** Retire les balises MiniMessage d'un texte. */
+    public @NotNull String strip(@NotNull String raw){
+        return MM.stripTags(raw);
     }
 
     /** Texte sans couleurs (pour Discord). */

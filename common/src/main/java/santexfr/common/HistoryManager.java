@@ -38,6 +38,10 @@ public class HistoryManager{
             final Settings cfg=plugin.settings();
             mysql=cfg.historyMysql;
             if(mysql){
+                //Velocity et Fabric embarquent le driver : le charger l'enregistre auprès de DriverManager
+                try{
+                    Class.forName("com.mysql.cj.jdbc.Driver");
+                }catch(ClassNotFoundException ignored){}
                 url="jdbc:mysql://"+cfg.mysqlHost+":"+cfg.mysqlPort+"/"+cfg.mysqlDatabase
                         +"?useSSL="+cfg.mysqlSsl+"&autoReconnect=true&characterEncoding=utf8";
                 user=cfg.mysqlUsername;

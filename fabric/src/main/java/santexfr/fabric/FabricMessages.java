@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import org.jetbrains.annotations.NotNull;
 import org.yaml.snakeyaml.Yaml;
+import santexfr.common.HistoryViews;
 
 import java.io.File;
 import java.io.IOException;
@@ -23,7 +24,7 @@ import java.util.*;
  * Messages de lang/*.yml (partagés avec Paper et Velocity). Le MiniMessage est converti en texte Minecraft
  * via JSON ; en cas d'échec, on retombe sur les codes couleur classiques.
  */
-public final class FabricMessages{
+public final class FabricMessages implements HistoryViews.Messages{
     private static final String[] LANGUAGES={"fr","en","es","de","pt"};
     private static final MiniMessage MM=MiniMessage.miniMessage();
 
@@ -69,18 +70,25 @@ public final class FabricMessages{
     }
 
     /** Texte MiniMessage brut d'une clé. */
+    @Override
     public @NotNull String raw(@NotNull String key){
         final Object o=messages.get(key);
         return o==null?"<red>Missing msg: "+key:String.valueOf(o);
     }
 
     /** Lignes d'une clé de type liste (ex : help). */
+    @Override
     public @NotNull List<String> rawList(@NotNull String key){
         final Object o=messages.get(key);
         if(!(o instanceof List<?> l))return List.of(raw(key));
         final List<String> out=new ArrayList<>();
         for(final Object e:l)out.add(String.valueOf(e));
         return out;
+    }
+
+    /** Retire les balises MiniMessage d'un texte. */
+    public @NotNull String strip(@NotNull String raw){
+        return MM.stripTags(raw);
     }
 
     /** Texte sans couleurs (pour Discord). */

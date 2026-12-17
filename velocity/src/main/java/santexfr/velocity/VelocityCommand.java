@@ -4,6 +4,9 @@ import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.Player;
 import org.jetbrains.annotations.NotNull;
+import santexfr.common.HistoryManager;
+import santexfr.common.HistoryService;
+import santexfr.common.HistoryViews;
 import santexfr.common.Settings;
 import santexfr.common.VerdictStore;
 import santexfr.common.rules.RuleContext;
@@ -14,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** /cdetectv : info, list, mods, test, alerts, reload (sur le proxy). */
 public final class VelocityCommand implements SimpleCommand{
-    private static final List<String> SUBS=List.of("info","list","mods","test","alerts","reload");
+    private static final List<String> SUBS=List.of("info","lookup","list","mods","history","strikes","stats","export","test","alerts","reload");
     private static final Set<UUID> alertsOff=ConcurrentHashMap.newKeySet();
 
     private final ClientDetectorVelocity plugin;
@@ -82,6 +85,9 @@ public final class VelocityCommand implements SimpleCommand{
                 else s.sendMessage(m.get("mods-result",true,"%player%",target.get().getUsername(),"%count%",String.valueOf(mods.size()),"%mods%",String.join(", ",mods)));
                 return;
             }
+            case "history","lookup","strikes","stats","export"->{
+                if(historyCommand(s,sub,args))return;
+            }
             case "test"->{
                 if(args.length<2)break;
                 test(s,args);
@@ -105,8 +111,53 @@ public final class VelocityCommand implements SimpleCommand{
             default->{}
         }
         s.sendMessage(m.format("<#55ffff>--- ClientDetectorExtra (Velocity) ---"));
-        for(final String line:List.of("info <player>","list <client>","mods <player>","test <brand> [mods...]","alerts","reload"))
+        for(final String line:List.of("info <player>","lookup <player>","list <client>","mods <player>","history <player>",
+                "strikes <player> [reset]","stats [duration]","export <history|stats> [duration]","test <brand> [mods...]","alerts","reload"))
             s.sendMessage(m.format("<#ffffff>/cdetectv "+line.replace("<","\\<")));
+    }
+
+    /** Commandes liées à l'historique. @return false si les arguments manquent (affiche l'aide) */
+    private boolean historyCommand(@NotNull CommandSource s,@NotNull String sub,@NotNull String[] args){
+        final VelocityMessages m=plugin.messages();
+        if(sub.equals("stats")&&args.length<2){
+            final Map<String,Integer> stats=new HashMap<>();
+            for(final Player p:plugin.proxy().getAllPlayers())stats.merge(plugin.baseBrand(plugin.detector().brand(p)),1,Integer::sum);
+            send(s,HistoryViews.stats(m,m.raw("prefix")+m.raw("stats-header"),stats,plugin.proxy().getPlayerCount()));
+            return true;
+        }
+        if(!sub.equals("stats")&&args.length<2)return false;
+        final HistoryManager history=HistoryService.get();
+        if(history==null){
+            s.sendMessage(m.get("history-disabled",true));
+            return true;
+        }
+        final Settings st=plugin.settings();
+        final Map<String,Integer> online=new HashMap<>();
+        for(final Player p:plugin.proxy().getAllPlayers())online.merge(plugin.baseBrand(plugin.detector().brand(p)),1,Integer::sum);
+        plugin.runAsync(()->{
+            switch(sub){
+                case "history"->send(s,HistoryViews.history(history,m,args[1],st.historyMaxShown));
+                case "lookup"->send(s,HistoryViews.lookup(history,m,args[1],plugin.proxy().getPlayer(args[1]).isPresent()));
+                case "strikes"->send(s,HistoryViews.strikes(history,m,args[1],args.length>2&&args[2].equalsIgnoreCase("reset"),st.historyMaxShown));
+                case "stats"->{
+                    final long ms=HistoryViews.parseDuration(args[1]);
+                    if(ms<=0)s.sendMessage(m.get("stats-bad-duration",true));
+                    else send(s,HistoryViews.statsPeriod(history,m,plugin::baseBrand,args[1],ms));
+                }
+                case "export"->{
+                    final String what=args[1].toLowerCase(Locale.ROOT);
+                    final long ms=args.length>2?HistoryViews.parseDuration(args[2]):0;
+                    if(!what.equals("history")&&!what.equals("stats")||ms<0)s.sendMessage(m.get("stats-bad-duration",true));
+                    else send(s,List.of(HistoryViews.export(history,m,plugin.dataFolder(),what,ms,online,plugin::baseBrand)));
+                }
+                default->{}
+            }
+        });
+        return true;
+    }
+
+    private void send(@NotNull CommandSource s,@NotNull List<HistoryViews.Line> lines){
+        for(final HistoryViews.Line line:lines)s.sendMessage(plugin.messages().format(line.raw(),line.placeholders()));
     }
 
     private void test(@NotNull CommandSource s,@NotNull String[] args){
@@ -138,7 +189,7 @@ public final class VelocityCommand implements SimpleCommand{
             final String prefix=args.length==0?"":args[0].toLowerCase(Locale.ROOT);
             return SUBS.stream().filter(x->x.startsWith(prefix)).toList();
         }
-        if(args.length==2&&List.of("info","mods").contains(args[0].toLowerCase(Locale.ROOT))){
+        if(args.length==2&&List.of("info","mods","lookup","history","strikes").contains(args[0].toLowerCase(Locale.ROOT))){
             final String prefix=args[1].toLowerCase(Locale.ROOT);
             return plugin.proxy().getAllPlayers().stream().map(Player::getUsername).filter(n->n.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
         }
