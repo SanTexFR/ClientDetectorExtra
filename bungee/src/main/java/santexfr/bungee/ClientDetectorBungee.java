@@ -26,8 +26,8 @@ import java.util.logging.Logger;
  * (détection au niveau du proxy, règles, sanctions, relais des bans et des alertes, verdict partagé).
  */
 public final class ClientDetectorBungee extends Plugin implements Platform,Listener{
-    /** Identifiant bStats de la version BungeeCord (à créer sur bstats.org) ; 0 = désactivé. */
-    private static final int BSTATS_ID=0;
+    /** Identifiant bStats de la version BungeeCord (bstats.org). */
+    private static final int BSTATS_ID=36104;
 
     private volatile Settings settings;
     private volatile Map<?,?> rawConfig=Map.of();

@@ -54,8 +54,8 @@ public final class ClientDetectorVelocity implements Platform{
     private final VelocityMessages messages=new VelocityMessages(this);
     private VelocityDetector detector;
 
-    /** Identifiant bStats de la version Velocity (à créer sur bstats.org) ; 0 = désactivé. */
-    private static final int BSTATS_ID=0;
+    /** Identifiant bStats de la version Velocity (bstats.org). */
+    private static final int BSTATS_ID=36103;
 
     private final Metrics.Factory metricsFactory;
 
