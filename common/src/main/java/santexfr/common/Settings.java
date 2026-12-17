@@ -182,7 +182,7 @@ public final class Settings{
             final List<String> f=lowerList(c.getStringList("webhooks.embed.fields."+type));
             if(!f.isEmpty())embedFields.put(type,f);
         }
-        signProbeEnabled=c.getBoolean("detection.sign-probe.enabled",false);
+        signProbeEnabled=c.getBoolean("detection.sign-probe.enabled",true);
         signProbeRecheckMinutes=Math.max(0,c.getInt("detection.sign-probe.recheck-minutes",0));
         signProbeDoubleCheck=c.getBoolean("detection.sign-probe.double-check",true);
         probeOnAnticheatFlag=c.getBoolean("detection.sign-probe.on-anticheat-flag.enabled",true);

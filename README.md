@@ -338,7 +338,7 @@ detection:
   # Paper 1.21.4+ required. Only works for mods with a language file, and some clients block the technique.
   # Closes the player's open screen during the probe. Permission to skip it: clientdetector.bypass.probe
   sign-probe:
-    enabled: false
+    enabled: true
     delay-seconds: 5
     # Runs the probe again every X minutes (0 = only on join). Some players inject their cheat later
     recheck-minutes: 0

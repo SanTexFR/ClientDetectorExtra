@@ -53,7 +53,7 @@ detection:
   # Ne marche que pour les mods qui ont un fichier de langue, et certains clients bloquent la technique.
   # Ferme l'écran ouvert du joueur au moment de la sonde. Permission pour l'éviter : clientdetector.bypass.probe
   sign-probe:
-    enabled: false
+    enabled: true
     delay-seconds: 5
     # Relance la sonde toutes les X minutes (0 = seulement à la connexion). Certains joueurs injectent leur cheat plus tard
     recheck-minutes: 0

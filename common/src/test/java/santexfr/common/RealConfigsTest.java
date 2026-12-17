@@ -63,7 +63,7 @@ class RealConfigsTest{
             final Settings s=new Settings(new YamlConfigSource(load(ROOT.resolve(file))));
             assertEquals(29,s.signProbeKeys.size(),file+" : clés de sonde");
             assertTrue(s.signProbeKeys.keySet().stream().anyMatch(k->k.startsWith("keybind:")),file);
-            assertFalse(s.signProbeEnabled,file+" : sonde désactivée par défaut");
+            assertTrue(s.signProbeEnabled,file+" : sonde activée par défaut");
         }
         for(final String file:DEFAULT_CONFIGS){
             final Settings s=new Settings(new YamlConfigSource(load(ROOT.resolve(file))));
