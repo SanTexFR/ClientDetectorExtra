@@ -17,11 +17,11 @@ public class ClientTabCompleter implements TabCompleter{
     @Override
     public@Nullable List<@NotNull String>onTabComplete(@NotNull CommandSender s,@NotNull Command c,@NotNull String l,@NotNull String[]args){
         if(!s.hasPermission(ClientDetectorExtra.getInstance().getAdminPermission()))return Collections.emptyList();
-        if(args.length==1)return filter(Arrays.asList("info","lookup","list","mods","history","export","gui","stats","alerts","dump","reload"),args[0]);
+        if(args.length==1)return filter(Arrays.asList("info","lookup","list","mods","history","export","strikes","test","gui","stats","alerts","dump","reload"),args[0]);
         if(args.length==2){
             final String sub=args[0].toLowerCase();
             switch (sub) {
-                case "info", "check", "mods", "history", "lookup" -> {
+                case "info", "check", "mods", "history", "lookup", "strikes" -> {
                     return null;
                 }
                 case "export" -> {
@@ -30,6 +30,9 @@ public class ClientTabCompleter implements TabCompleter{
                 case "stats" -> {
                     return filter(Arrays.asList("24h", "7d", "30d"), args[1]);
                 }
+                case "test" -> {
+                    return filter(Arrays.asList("vanilla", "fabric", "forge", "lunarclient", "meteor-client"), args[1]);
+                }
                 case "list" -> {
                     final List<String> brands = new ArrayList<>(ClientDetectorExtra.getApi().getActiveClientBrands());
                     brands.add("bedrock");
@@ -37,6 +40,7 @@ public class ClientTabCompleter implements TabCompleter{
                 }
             }
         }
+        if(args.length==3&&args[0].equalsIgnoreCase("strikes"))return filter(List.of("reset"),args[2]);
         if(args.length==3&&args[0].equalsIgnoreCase("export"))return filter(Arrays.asList("24h","7d","30d"),args[2]);
         return Collections.emptyList();
     }

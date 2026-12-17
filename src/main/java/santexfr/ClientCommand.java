@@ -18,7 +18,7 @@ public class ClientCommand implements CommandExecutor{
     public ClientCommand(){
         for(final SubCommand sub:List.of(new InfoCommand(),new LookupCommand(),new ListCommand(),new ModsCommand(),
                 new HistoryCommand(),new GuiCommand(),new StatsCommand(),new AlertsCommand(),new ExportCommand(),
-                new DumpCommand(),new ReloadCommand())){
+                new StrikesCommand(),new TestCommand(),new DumpCommand(),new ReloadCommand())){
             for(final String name:sub.names())commands.put(name,sub);
         }
     }

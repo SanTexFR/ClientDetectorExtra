@@ -72,6 +72,7 @@ public class HistoryManager{
                     st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_violations_uuid ON violations(uuid)");
                 }
             }
+            loadKnownClients();
             plugin.getLogger().info("Historique connecté ("+(mysql?"MySQL":"SQLite")+").");
             return true;
         }catch(Exception e){
@@ -315,6 +316,82 @@ public class HistoryManager{
     static @NotNull String csv(@NotNull String value){
         if(value.contains(",")||value.contains("\"")||value.contains("\n"))return "\""+value.replace("\"","\"\"")+"\"";
         return value;
+    }
+
+    /** Clients (noms de base) déjà vus sur le serveur, pour l'alerte "client jamais vu". */
+    private final Set<String> knownClients=ConcurrentHashMap.newKeySet();
+    /** Base vide au démarrage : on apprend sans alerter, sinon tous les clients seraient "nouveaux". */
+    private boolean learning;
+
+    private void loadKnownClients(){
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT DISTINCT brand FROM "+table())){
+            try(ResultSet rs=ps.executeQuery()){
+                while(rs.next())knownClients.add(ClientDetectorExtra.getApi().getBaseBrand(rs.getString(1)).toLowerCase());
+            }
+        }catch(SQLException e){
+            plugin.getLogger().warning("Erreur historique (clients connus) : "+e.getMessage());
+        }
+        learning=knownClients.isEmpty();
+    }
+
+    /** true la première fois qu'un client (nom de base) apparaît sur le serveur. */
+    public boolean isNewClient(@NotNull String baseBrand){
+        return knownClients.add(baseBrand.toLowerCase())&&!learning;
+    }
+
+    /** UUID d'un joueur d'après son pseudo (dernière connexion connue), ou null. */
+    public @Nullable String findUuid(@NotNull String name){
+        flush();
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT uuid FROM "+table()+" WHERE name=? ORDER BY time DESC LIMIT 1")){
+            ps.setString(1,name.toLowerCase());
+            try(ResultSet rs=ps.executeQuery()){
+                if(rs.next())return rs.getString(1);
+            }
+        }catch(SQLException e){
+            plugin.getLogger().warning("Erreur historique (uuid) : "+e.getMessage());
+        }
+        return null;
+    }
+
+    /** Infraction enregistrée : raison et date. */
+    public record Strike(@NotNull String reason,long time){}
+
+    /** Infractions d'un joueur, de la plus récente à la plus ancienne. */
+    public @NotNull List<Strike> getStrikes(@NotNull String uuid,int limit){
+        final List<Strike> list=new ArrayList<>();
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT reason,time FROM "+violationsTable()+" WHERE uuid=? ORDER BY time DESC LIMIT ?")){
+            ps.setString(1,uuid);
+            ps.setInt(2,limit);
+            try(ResultSet rs=ps.executeQuery()){
+                while(rs.next())list.add(new Strike(rs.getString(1),rs.getLong(2)));
+            }
+        }catch(SQLException e){
+            plugin.getLogger().warning("Erreur historique (strikes) : "+e.getMessage());
+        }
+        return list;
+    }
+
+    public int countStrikes(@NotNull String uuid){
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT COUNT(*) FROM "+violationsTable()+" WHERE uuid=?")){
+            ps.setString(1,uuid);
+            try(ResultSet rs=ps.executeQuery()){
+                if(rs.next())return rs.getInt(1);
+            }
+        }catch(SQLException e){
+            plugin.getLogger().warning("Erreur historique (strikes) : "+e.getMessage());
+        }
+        return 0;
+    }
+
+    /** Supprime toutes les infractions d'un joueur. Renvoie le nombre supprimé. */
+    public int resetStrikes(@NotNull String uuid){
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("DELETE FROM "+violationsTable()+" WHERE uuid=?")){
+            ps.setString(1,uuid);
+            return ps.executeUpdate();
+        }catch(SQLException e){
+            plugin.getLogger().warning("Erreur historique (reset strikes) : "+e.getMessage());
+            return 0;
+        }
     }
 
     public void close(){
