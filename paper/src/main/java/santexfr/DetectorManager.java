@@ -1,5 +1,8 @@
 package santexfr;
 
+import santexfr.common.VerdictStore;
+import santexfr.common.Detection;
+import santexfr.common.Settings;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
@@ -13,7 +16,7 @@ import org.jetbrains.annotations.NotNull;
 import santexfr.api.ClientDetectorAPI;
 import santexfr.events.PlayerClientChangeEvent;
 import santexfr.events.PlayerClientDetectEvent;
-import santexfr.internal.HistoryManager;
+import santexfr.common.HistoryManager;
 import santexfr.internal.Verdicts;
 import santexfr.utils.BanHandler;
 import santexfr.utils.WebhookNotifier;
@@ -123,11 +126,7 @@ public class DetectorManager implements Listener{
     }
 
     private static boolean matchesAny(@NotNull String value, @NotNull List<String> keywords) {
-        final String lower = value.toLowerCase();
-        for (String keyword : keywords) {
-            if (!keyword.isEmpty() && lower.contains(keyword.toLowerCase())) return true;
-        }
-        return false;
+        return Detection.matchesAny(value, keywords);
     }
 
     /** Blacklist/whitelist des clients. */
@@ -144,12 +143,9 @@ public class DetectorManager implements Listener{
         final Settings st = instance.getSettings();
 
         // Mods "masqueurs" : leur seul but est de cacher les autres mods (OpSec, ExploitPreventer...)
-        final List<String> hiders = new ArrayList<>();
-        for (String mod : mods) {
-            if (matchesAny(mod, st.hiderMods)) hiders.add(mod);
-        }
+        final List<String> hiders = Detection.hiderMods(st, mods);
         if (!hiders.isEmpty()) {
-            Verdicts.flag(p, Verdicts.Level.SUSPECT, "hider: " + String.join(", ", hiders));
+            Verdicts.flag(p, VerdictStore.Level.SUSPECT, "hider: " + String.join(", ", hiders));
             instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-hider")
                     .replace("%player%", p.getName()).replace("%mods%", String.join(", ", hiders)));
         }
@@ -181,7 +177,7 @@ public class DetectorManager implements Listener{
     /** Faux brand détecté (ex : "vanilla" avec des canaux de mods) : alerte, et sanction si activée. */
     public static void onSpoof(ClientDetectorExtra instance, Player p, String detail) {
         if (p.hasPermission("clientdetector.bypass.blacklist")) return;
-        Verdicts.flag(p, Verdicts.Level.SUSPECT, detail);
+        Verdicts.flag(p, VerdictStore.Level.SUSPECT, detail);
         if (instance.getSettings().blacklistEnabled && instance.getSettings().punishSpoof) {
             punish(instance, p, detail, "alert-spoof");
         } else {
@@ -193,7 +189,7 @@ public class DetectorManager implements Listener{
     /** Gère le mode observation et les sanctions graduées, puis exécute les actions. */
     private static void punish(ClientDetectorExtra instance, Player p, String detail, String alertKey) {
         final Settings st = instance.getSettings();
-        Verdicts.flag(p, Verdicts.Level.CHEAT, detail);
+        Verdicts.flag(p, VerdictStore.Level.CHEAT, detail);
 
         if (st.observeOnly) {
             instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-observe")
@@ -310,23 +306,19 @@ public class DetectorManager implements Listener{
 
     /** Vrai si la blacklist/whitelist des clients sanctionne ce brand (sans tenir compte du bypass). */
     public static boolean isBrandRestricted(@NotNull Settings st, @NotNull String brand) {
-        return st.whitelistMode ? !matchesAny(brand, st.allowedBrands) : matchesAny(brand, st.restrictedBrands);
+        return Detection.isBrandRestricted(st, brand);
     }
 
     /** Mods de la liste qui sont interdits. */
     public static @NotNull List<String> forbiddenMods(@NotNull Settings st, @NotNull List<String> mods) {
-        final List<String> found = new ArrayList<>();
-        for (String mod : mods) {
-            if (matchesAny(mod, st.restrictedMods)) found.add(mod);
-        }
-        return found;
+        return Detection.forbiddenMods(st, mods);
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e){
         final Player p = e.getPlayer();
         final UUID uuid = p.getUniqueId();
-        Verdicts.clear(uuid);
+        VerdictStore.clear(uuid);
         String brand = playerToBrand.remove(uuid);
 
         if (brand == null) return;

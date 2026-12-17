@@ -4,7 +4,7 @@ import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
 import santexfr.api.HistoryEntry;
-import santexfr.internal.HistoryManager;
+import santexfr.common.HistoryManager;
 
 import java.text.SimpleDateFormat;
 import java.util.*;

@@ -1,11 +1,9 @@
-package santexfr.internal;
+package santexfr.common;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import santexfr.ClientDetectorExtra;
 import santexfr.api.HistoryEntry;
 
 import java.io.File;
@@ -21,7 +19,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 /** Historique des clients en SQLite ou MySQL. Toutes les méthodes sont bloquantes : à appeler en async. */
 public class HistoryManager{
-    private final ClientDetectorExtra plugin;
+    private final Platform plugin;
     private static final int BATCH_SIZE=50;
     private Connection connection;
     private HikariDataSource pool;
@@ -31,33 +29,32 @@ public class HistoryManager{
     private boolean mysql;
     private String url,user,password;
 
-    public HistoryManager(@NotNull ClientDetectorExtra plugin){
+    public HistoryManager(@NotNull Platform plugin){
         this.plugin=plugin;
     }
 
     public boolean init(){
         try{
-            mysql=plugin.getConfig().getString("history.storage","sqlite").equalsIgnoreCase("mysql");
+            final Settings cfg=plugin.settings();
+            mysql=cfg.historyMysql;
             if(mysql){
-                final ConfigurationSection c=plugin.getConfig().getConfigurationSection("history.mysql");
-                if(c==null)throw new IllegalStateException("history.mysql section missing");
-                url="jdbc:mysql://"+c.getString("host","localhost")+":"+c.getInt("port",3306)+"/"+c.getString("database","minecraft")
-                        +"?useSSL="+c.getBoolean("ssl",false)+"&autoReconnect=true&characterEncoding=utf8";
-                user=c.getString("username","root");
-                password=c.getString("password","");
+                url="jdbc:mysql://"+cfg.mysqlHost+":"+cfg.mysqlPort+"/"+cfg.mysqlDatabase
+                        +"?useSSL="+cfg.mysqlSsl+"&autoReconnect=true&characterEncoding=utf8";
+                user=cfg.mysqlUsername;
+                password=cfg.mysqlPassword;
                 final HikariConfig hc=new HikariConfig();
                 hc.setJdbcUrl(url);
                 hc.setUsername(user);
                 hc.setPassword(password);
                 hc.setPoolName("ClientDetectorExtra");
-                hc.setMaximumPoolSize(Math.max(1,c.getInt("pool-size",5)));
+                hc.setMaximumPoolSize(cfg.mysqlPoolSize);
                 hc.setMinimumIdle(1);
                 hc.setConnectionTimeout(5000);
                 pool=new HikariDataSource(hc);
             }else{
                 Class.forName("org.sqlite.JDBC");
-                plugin.getDataFolder().mkdirs();
-                url="jdbc:sqlite:"+new File(plugin.getDataFolder(),"history.db").getAbsolutePath();
+                plugin.dataFolder().mkdirs();
+                url="jdbc:sqlite:"+new File(plugin.dataFolder(),"history.db").getAbsolutePath();
             }
             try(Handle h=open();Statement st=h.c.createStatement()){
                 if(mysql){
@@ -73,10 +70,10 @@ public class HistoryManager{
                 }
             }
             loadKnownClients();
-            plugin.getLogger().info("Historique connecté ("+(mysql?"MySQL":"SQLite")+").");
+            plugin.logger().info("Historique connecté ("+(mysql?"MySQL":"SQLite")+").");
             return true;
         }catch(Exception e){
-            plugin.getLogger().warning("Impossible d'initialiser l'historique : "+e.getMessage());
+            plugin.logger().warning("Impossible d'initialiser l'historique : "+e.getMessage());
             return false;
         }
     }
@@ -133,7 +130,7 @@ public class HistoryManager{
             ps.executeBatch();
             plugin.debug("Historique : "+batch.size()+" connexion(s) écrite(s).");
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (flush) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (flush) : "+e.getMessage());
         }
     }
 
@@ -150,7 +147,7 @@ public class HistoryManager{
                     if(rs.next())previous=rs.getString(1);
                 }
             }catch(SQLException e){
-                plugin.getLogger().warning("Erreur historique (record) : "+e.getMessage());
+                plugin.logger().warning("Erreur historique (record) : "+e.getMessage());
             }
         }
         final String stored=brand.length()>255?brand.substring(0,255):brand;
@@ -170,7 +167,7 @@ public class HistoryManager{
                 while(rs.next())list.add(new HistoryEntry(rs.getString(1),rs.getInt(2)==1,rs.getLong(3)));
             }
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (history) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (history) : "+e.getMessage());
         }
         return list;
     }
@@ -185,7 +182,7 @@ public class HistoryManager{
                 while(rs.next())map.put(rs.getString(1),rs.getInt(2));
             }
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (stats) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (stats) : "+e.getMessage());
         }
         return map;
     }
@@ -199,7 +196,7 @@ public class HistoryManager{
                 if(rs.next())return rs.getInt(1);
             }
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (stats) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (stats) : "+e.getMessage());
         }
         return 0;
     }
@@ -223,7 +220,7 @@ public class HistoryManager{
                 }
             }
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (purge) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (purge) : "+e.getMessage());
         }
         return removed;
     }
@@ -247,7 +244,7 @@ public class HistoryManager{
                 }
             }
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (violation) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (violation) : "+e.getMessage());
         }
         return 1;
     }
@@ -288,7 +285,7 @@ public class HistoryManager{
             }
             return new Lookup(joins,first,last,lastBrand,lastBedrock,brands,violations);
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (lookup) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (lookup) : "+e.getMessage());
             return null;
         }
     }
@@ -326,10 +323,10 @@ public class HistoryManager{
     private void loadKnownClients(){
         try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT DISTINCT brand FROM "+table())){
             try(ResultSet rs=ps.executeQuery()){
-                while(rs.next())knownClients.add(ClientDetectorExtra.getApi().getBaseBrand(rs.getString(1)).toLowerCase());
+                while(rs.next())knownClients.add(plugin.baseBrand(rs.getString(1)).toLowerCase());
             }
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (clients connus) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (clients connus) : "+e.getMessage());
         }
         learning=knownClients.isEmpty();
     }
@@ -348,7 +345,7 @@ public class HistoryManager{
                 if(rs.next())return rs.getString(1);
             }
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (uuid) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (uuid) : "+e.getMessage());
         }
         return null;
     }
@@ -366,7 +363,7 @@ public class HistoryManager{
                 while(rs.next())list.add(new Strike(rs.getString(1),rs.getLong(2)));
             }
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (strikes) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (strikes) : "+e.getMessage());
         }
         return list;
     }
@@ -378,7 +375,7 @@ public class HistoryManager{
                 if(rs.next())return rs.getInt(1);
             }
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (strikes) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (strikes) : "+e.getMessage());
         }
         return 0;
     }
@@ -389,7 +386,7 @@ public class HistoryManager{
             ps.setString(1,uuid);
             return ps.executeUpdate();
         }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (reset strikes) : "+e.getMessage());
+            plugin.logger().warning("Erreur historique (reset strikes) : "+e.getMessage());
             return 0;
         }
     }

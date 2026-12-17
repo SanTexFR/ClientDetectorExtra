@@ -1,7 +1,5 @@
-package santexfr;
+package santexfr.common;
 
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
@@ -26,6 +24,15 @@ public final class Settings{
     public final List<String> repeatActions;
 
     //HISTORY
+    public final boolean historyEnabled;
+    public final boolean historyMysql;
+    public final String mysqlHost;
+    public final int mysqlPort;
+    public final String mysqlDatabase;
+    public final String mysqlUsername;
+    public final String mysqlPassword;
+    public final boolean mysqlSsl;
+    public final int mysqlPoolSize;
     public final boolean historyAlertOnChange;
     public final int historyMaxShown;
     public final int historyRetentionDays;
@@ -88,7 +95,7 @@ public final class Settings{
     //BRAND ALIASES (mot-clé en minuscules -> nom affiché), dans l'ordre de la config
     public final LinkedHashMap<String,String> brandAliases;
 
-    public Settings(@NotNull FileConfiguration c){
+    public Settings(@NotNull ConfigSource c){
         debug=c.getBoolean("debug",false);
 
         banPlugin=c.getString("blacklist.ban.plugin","auto").toLowerCase();
@@ -101,6 +108,15 @@ public final class Settings{
         repeatWithinMinutes=Math.max(1,c.getInt("blacklist.repeat-offender.within-minutes",10));
         repeatActions=List.copyOf(c.getStringList("blacklist.repeat-offender.actions"));
 
+        historyEnabled=c.getBoolean("history.enabled",true);
+        historyMysql="mysql".equalsIgnoreCase(c.getString("history.storage","sqlite"));
+        mysqlHost=c.getString("history.mysql.host","localhost");
+        mysqlPort=c.getInt("history.mysql.port",3306);
+        mysqlDatabase=c.getString("history.mysql.database","minecraft");
+        mysqlUsername=c.getString("history.mysql.username","root");
+        mysqlPassword=c.getString("history.mysql.password","");
+        mysqlSsl=c.getBoolean("history.mysql.ssl",false);
+        mysqlPoolSize=Math.max(1,c.getInt("history.mysql.pool-size",5));
         historyAlertOnChange=c.getBoolean("history.alert-on-change",true);
         historyMaxShown=Math.max(1,c.getInt("history.max-entries-shown",10));
         historyRetentionDays=c.getInt("history.retention-days",90);
@@ -120,13 +136,10 @@ public final class Settings{
         graduatedEnabled=c.getBoolean("blacklist.graduated.enabled",false);
         graduatedWindowDays=Math.max(1,c.getInt("blacklist.graduated.window-days",30));
         graduatedSteps=new TreeMap<>();
-        final ConfigurationSection steps=c.getConfigurationSection("blacklist.graduated.steps");
-        if(steps!=null){
-            for(final String key:steps.getKeys(false)){
-                try{
-                    graduatedSteps.put(Integer.parseInt(key),List.copyOf(steps.getStringList(key)));
-                }catch(NumberFormatException ignored){}
-            }
+        for(final String key:c.getKeys("blacklist.graduated.steps")){
+            try{
+                graduatedSteps.put(Integer.parseInt(key),List.copyOf(c.getStringList("blacklist.graduated.steps."+key)));
+            }catch(NumberFormatException ignored){}
         }
 
         alertUnknownClient=c.getBoolean("history.alert-unknown-client",true);
@@ -182,9 +195,9 @@ public final class Settings{
         embedAvatarUrl=c.getString("webhooks.embed.avatar-url","https://mc-heads.net/avatar/%player%/64");
 
         brandAliases=new LinkedHashMap<>();
-        final ConfigurationSection aliases=c.getConfigurationSection("brand-aliases");
-        if(aliases!=null){
-            for(final String key:aliases.getKeys(false))brandAliases.put(key.toLowerCase(),aliases.getString(key,key));
+        for(final String key:c.getKeys("brand-aliases")){
+            final String name=c.getString("brand-aliases."+key,key);
+            brandAliases.put(key.toLowerCase(),name==null?key:name);
         }
     }
 

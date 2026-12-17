@@ -1,5 +1,6 @@
 package santexfr.internal;
 
+import santexfr.common.VerdictStore;
 import com.cjcrafter.foliascheduler.TaskImplementation;
 import io.papermc.paper.event.packet.UncheckedSignChangeEvent;
 import io.papermc.paper.math.Position;
@@ -23,7 +24,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
-import santexfr.Settings;
+import santexfr.common.Settings;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -247,7 +248,7 @@ public final class SignProbe implements Listener{
                 ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->start(p,requester,true),40L);
                 return;
             }
-            Verdicts.flag(p,Verdicts.Level.PROTECTED,"sign probe blocked");
+            Verdicts.flag(p,VerdictStore.Level.PROTECTED,"sign probe blocked");
             inst.broadcastAdmins(inst.getPrefix()+inst.getRawMessage("alert-probe-protected").replace("%player%",p.getName()));
             if(requester!=null)requester.sendMessage(inst.getMessage("probe-result-protected").replace("%player%",p.getName()));
             return;

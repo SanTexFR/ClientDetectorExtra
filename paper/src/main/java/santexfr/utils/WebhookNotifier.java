@@ -1,11 +1,12 @@
 package santexfr.utils;
 
+import santexfr.common.DiscordWebhook;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
-import santexfr.Settings;
+import santexfr.common.Settings;
 import santexfr.internal.ModChannelListener;
 import santexfr.internal.Verdicts;
 

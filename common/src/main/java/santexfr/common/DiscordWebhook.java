@@ -1,8 +1,7 @@
-package santexfr.utils;
+package santexfr.common;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import santexfr.ClientDetectorExtra;
 
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -31,7 +30,7 @@ public class DiscordWebhook{
         if(!content.isEmpty())json.append("\"content\":\"").append(escape(content)).append("\",");
         json.append("\"embeds\":[{\"title\":\"").append(escape(title)).append("\",\"color\":").append(color);
         if(avatarPlayer!=null){
-            final String avatarUrl=ClientDetectorExtra.getInstance().getSettings().embedAvatarUrl;
+            final String avatarUrl=Platform.get().settings().embedAvatarUrl;
             if(!avatarUrl.isEmpty())json.append(",\"thumbnail\":{\"url\":\"").append(escape(avatarUrl.replace("%player%",avatarPlayer))).append("\"}");
         }
         json.append(",\"fields\":[");
@@ -74,8 +73,8 @@ public class DiscordWebhook{
 
     private static void post(String urlString,String json){
         if(urlString==null||urlString.isEmpty())return;
-        ClientDetectorExtra.getInstance().debug("Webhook Discord : "+json);
-        ClientDetectorExtra.getServerImplementation().async().runNow(()->{
+        Platform.get().debug("Webhook Discord : "+json);
+        Platform.get().runAsync(()->{
             try{
                 final HttpURLConnection connection=(HttpURLConnection)URI.create(urlString).toURL().openConnection();
                 connection.setRequestMethod("POST");
@@ -89,7 +88,7 @@ public class DiscordWebhook{
                 }
                 connection.getInputStream().close();
             }catch(Exception e){
-                ClientDetectorExtra.getInstance().getLogger().warning("Discord webhook error: "+e.getMessage());
+                Platform.get().logger().warning("Discord webhook error: "+e.getMessage());
             }
         });
     }

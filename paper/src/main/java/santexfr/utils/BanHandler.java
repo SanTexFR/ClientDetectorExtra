@@ -4,7 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
-import santexfr.Settings;
+import santexfr.common.Settings;
 
 import java.time.Instant;
 import java.util.regex.Matcher;

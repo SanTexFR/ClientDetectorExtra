@@ -4,7 +4,7 @@ import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
 import santexfr.DetectorManager;
-import santexfr.Settings;
+import santexfr.common.Settings;
 
 import java.util.ArrayList;
 import java.util.Arrays;

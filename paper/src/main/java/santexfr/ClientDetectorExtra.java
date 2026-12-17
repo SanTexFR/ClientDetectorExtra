@@ -1,5 +1,8 @@
 package santexfr;
 
+import santexfr.common.Platform;
+import santexfr.common.Settings;
+import santexfr.internal.BukkitConfigSource;
 import com.cjcrafter.foliascheduler.FoliaCompatibility;
 import com.cjcrafter.foliascheduler.ServerImplementation;
 import com.cjcrafter.foliascheduler.TaskImplementation;
@@ -19,13 +22,14 @@ import santexfr.api.ClientDetectorAPI;
 import santexfr.internal.BrandMessageListener;
 import santexfr.internal.ClientDetectorProvider;
 import santexfr.internal.ClientPlaceholders;
-import santexfr.internal.HistoryManager;
+import santexfr.common.HistoryManager;
 import santexfr.internal.ModChannelListener;
 import santexfr.internal.SignProbe;
 import santexfr.utils.ConfigUpdater;
-import santexfr.utils.DiscordWebhook;
+import santexfr.common.DiscordWebhook;
 
 import java.io.File;
+import java.util.logging.Logger;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @SuppressWarnings({"unused","UnusedReturnValue"})
-public final class ClientDetectorExtra extends JavaPlugin{
+public final class ClientDetectorExtra extends JavaPlugin implements Platform{
     /** Fichiers de langue fournis dans le jar. */
     public static final String[] LANGUAGES={"fr","en","es","de","pt"};
 
@@ -75,6 +79,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
     @Override
     public void onEnable(){
         instance=this;
+        Platform.set(this);
         alertsKey=new NamespacedKey(this,"alerts_off");
         api=new ClientDetectorProvider();
 
@@ -121,7 +126,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
 
     /** Ouvre l'historique (SQLite/MySQL) si activé, avec l'écriture groupée et le nettoyage. */
     private void startHistory(){
-        if(!getConfig().getBoolean("history.enabled",true))return;
+        if(!settings.historyEnabled)return;
         final HistoryManager hm=new HistoryManager(this);
         if(!hm.init())return;
         historyManager=hm;
@@ -171,7 +176,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
     public void loadConfiguration(){
         ConfigUpdater.update(this);
         reloadConfig();
-        this.settings=new Settings(getConfig());
+        this.settings=new Settings(new BukkitConfigSource(getConfig()));
         this.checkForUpdate=getConfig().getBoolean("check-for-update",true);
         this.notifyConsole=getConfig().getBoolean("notify-console",true);
         this.notifyAdmin=getConfig().getBoolean("notify-admin",true);
@@ -276,7 +281,34 @@ public final class ClientDetectorExtra extends JavaPlugin{
         return webhookAlertChange;
     }
 
+    //PLATFORM (code commun)
+    @Override
+    public @NotNull Logger logger(){
+        return getLogger();
+    }
+
+    @Override
+    public @NotNull File dataFolder(){
+        return getDataFolder();
+    }
+
+    @Override
+    public @NotNull Settings settings(){
+        return settings;
+    }
+
+    @Override
+    public void runAsync(@NotNull Runnable task){
+        getServerImplementation().async().runNow(task);
+    }
+
+    @Override
+    public @NotNull String baseBrand(@NotNull String rawBrand){
+        return getApi().getBaseBrand(rawBrand);
+    }
+
     /** Log détaillé, seulement si "debug: true" dans la config. */
+    @Override
     public void debug(@NotNull String message){
         if(settings!=null&&settings.debug)getLogger().info("[DEBUG] "+message);
     }

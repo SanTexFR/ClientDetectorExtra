@@ -3,7 +3,7 @@ package santexfr.commands;
 import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
-import santexfr.internal.HistoryManager;
+import santexfr.common.HistoryManager;
 
 import java.io.File;
 import java.io.FileOutputStream;

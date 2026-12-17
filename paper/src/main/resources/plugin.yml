@@ -1,5 +1,5 @@
 name: ClientDetectorExtra
-version: '${project.version}'
+version: '${version}'
 main: santexfr.ClientDetectorExtra
 api-version: "1.17"
 folia-supported: true
