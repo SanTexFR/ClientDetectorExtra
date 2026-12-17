@@ -50,6 +50,7 @@
 | **Minecraft API** | Paper / Folia 1.17+ |
 | **Supported Forks** | Paper, Folia, Canvas, Purpur, Pufferfish |
 | **Proxy** | Velocity 3.4+ |
+| **Fabric** | Minecraft 26.3, Fabric API, Java 25 |
 | **Shaded Dependencies** | `foliascheduler`, `fastboard`, `bStats`, `HikariCP` |
 | **Optional Dependencies** | `PlaceholderAPI`, `Floodgate` |
 | **Storage** | SQLite (default) or MySQL (HikariCP pool, batched writes) |
@@ -150,6 +151,19 @@ Other conditions: `brand-not` (whitelist), `no-channels`, `mods` (detected mods)
 
 ---
 
+## 🧵 Fabric (server mod)
+
+Put `ClientDetectorExtra-Fabric.jar` (or the universal jar) in your server's `mods/` folder, with Fabric API (Minecraft 26.3, Java 25). The config is in `config/clientdetectorextra/`.
+- Brand and channel detection, the same rules, verdicts, alerts and Discord webhooks.
+- Punishments: `KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`, repeat offenders and grace delay.
+- Bans: `vanilla` (server ban list, durations supported), `proxy` (applied by ClientDetectorExtra on Velocity with the proxy's punishment plugin) or `custom`.
+- Permissions through fabric-permissions-api (LuckPerms...) when installed, otherwise operator level.
+- Commands: `/cdetect info|list|mods|test|alerts|reload`.
+
+Not available on Fabric yet: history, graduated punishments, sign probe, GUI and placeholders.
+
+---
+
 ## 🌐 Velocity (proxy)
 
 Put `ClientDetectorExtra-Velocity.jar` (or the universal jar) in your Velocity `plugins/` folder:
@@ -205,12 +219,12 @@ Not available on the proxy yet: history, graduated punishments, sign probe and G
 ## 🛠️ Building
 
 1. Clone the repository.
-2. Make sure **Java 21** (or newer) is installed. Gradle is downloaded automatically by the wrapper.
+2. Make sure **Java 25** (or newer) is installed. Gradle is downloaded automatically by the wrapper.
 3. Run:
 ```bash
 ./gradlew build
 ```
-The jars are in `paper/build/libs/` (Paper), `velocity/build/libs/` (Velocity) and `universal/build/libs/` (works everywhere).
+The jars are in `paper/build/libs/` (Paper), `velocity/build/libs/` (Velocity), `fabric/build/libs/` (Fabric) and `universal/build/libs/` (works everywhere).
 
 ---
 
