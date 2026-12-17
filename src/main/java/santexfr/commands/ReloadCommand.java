@@ -16,7 +16,7 @@ public final class ReloadCommand implements SubCommand{
     @Override
     public boolean execute(@NotNull CommandSender s,@NotNull String label,@NotNull String[] args){
         final ClientDetectorExtra instance=ClientDetectorExtra.getInstance();
-        instance.loadConfiguration();
+        instance.reloadAll();
         s.sendMessage(instance.getMessage("reload"));
         return true;
     }
